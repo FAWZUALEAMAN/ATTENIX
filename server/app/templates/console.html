@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ATTENIX Web Console</title>
+  <link rel="icon" type="image/png" href="/static/img/attenix_icon.png">
+  <style>
+    :root {
+      --navy: #090B1F;
+      --navy-2: #142143;
+      --indigo: #4938C9;
+      --indigo-dark: #3B2BA8;
+      --mint: #80E6CD;
+      --bg: #F4F6FB;
+      --surface: #FFFFFF;
+      --line: #E0E6F2;
+      --ink: #142143;
+      --muted: #51607D;
+      --ok: #0E7A53;
+      --ok-bg: #E5F6EF;
+      --warn: #9A6700;
+      --warn-bg: #FFF5DA;
+      --err: #B42318;
+      --err-bg: #FEECEB;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    html { font-size: 15px; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      min-block-size: 100dvb;
+      line-height: 1.45;
+    }
+    img { display: block; max-inline-size: 100%; }
+    header {
+      background: linear-gradient(135deg, var(--navy) 0%, var(--navy-2) 100%);
+      color: #fff;
+      padding: 14px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 12px rgba(9, 11, 31, .18);
+    }
+    .header-inner {
+      max-inline-size: 1120px;
+      margin-inline: auto;
+      display: flex;
+      align-items: safe center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { height: 30px; }
+    .header-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--mint);
+      color: var(--navy);
+    }
+    .badge.warn { background: #FFD166; color: #3D2800; }
+    .badge.dark { background: rgba(255,255,255,.14); color: #fff; }
+    .wrap {
+      max-inline-size: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-block-end: 16px;
+      box-shadow: 0 1px 3px rgba(20, 33, 67, .04);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 12px;
+      margin-block: 14px;
+    }
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .stat .num {
+      font-size: 26px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--indigo);
+      line-height: 1.15;
+    }
+    .stat .lbl { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 3px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); }
+    .pill.err { background: var(--err-bg); color: var(--err); }
+    .pill.info { background: #ECE9FC; color: var(--indigo); }
+    h1 { margin: 0 0 6px; font-size: clamp(1.3rem, 2.5vw, 1.7rem); letter-spacing: -0.02em; }
+    h2 { margin: 0 0 8px; font-size: 1.1rem; }
+    p.muted { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--indigo);
+      color: #fff;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 10px 15px;
+      font: inherit;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background .15s ease;
+    }
+    .btn:hover { background: var(--indigo-dark); }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .btn.alt { background: #fff; color: var(--ink); border-color: var(--line); }
+    .btn.alt:hover { background: #F0F3FA; }
+    .btn.danger { background: var(--err-bg); color: var(--err); border-color: #F7C7C4; }
+    .btn.danger:hover { background: #FAD7D5; }
+    .btn.mint { background: var(--mint); color: var(--navy); }
+    .btn.sm { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-block-end: 16px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 6px;
+      border-radius: 12px;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 13px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--indigo);
+      color: #fff;
+    }
+    .field { margin-block-end: 12px; }
+    .field label { display: block; font-size: 12.5px; font-weight: 700; margin-block-end: 4px; color: var(--ink); }
+    .field input, .field select, .field textarea {
+      inline-size: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #CFD8EA;
+      font: inherit;
+      font-size: 14px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: 2px solid rgba(73, 56, 201, .28);
+      border-color: var(--indigo);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: #F8F9FD; }
+    .toolbar {
+      display: flex;
+      align-items: safe center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-block-end: 12px;
+    }
+    .toast {
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-block-end: 14px;
+      display: none;
+    }
+    .toast.show { display: block; }
+    .toast.ok { background: var(--ok-bg); color: var(--ok); border: 1px solid #A9E3C9; }
+    .toast.err { background: var(--err-bg); color: var(--err); border: 1px solid #F4B9B5; }
+    .empty {
+      padding: 26px 16px;
+      text-align: center;
+      color: var(--muted);
+      background: var(--bg);
+      border-radius: 12px;
+      border: 1px dashed #CFD8EA;
+      font-size: 13.5px;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .chip-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #F8F9FD;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-check input { width: auto; margin: 0; }
+    dialog {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 0;
+      inline-size: min(94dvw, 540px);
+      max-block-size: 90dvb;
+      box-shadow: 0 24px 60px rgba(9, 11, 31, .28);
+      color: var(--ink);
+    }
+    dialog:modal { overscroll-behavior: contain; }
+    dialog::backdrop {
+      background: rgba(9, 11, 31, .52);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    .dlg-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .dlg-head h1 { font-size: 1.08rem; margin: 0; }
+    .dlg-body { padding: 18px 20px; overflow-y: auto; max-block-size: calc(90dvb - 120px); }
+    .dlg-foot {
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+    .info-list { display: grid; gap: 8px; font-size: 13.5px; }
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      background: var(--bg);
+      border-radius: 9px;
+    }
+    .info-row span:first-child { color: var(--muted); font-weight: 600; }
+    .info-row span:last-child { font-weight: 700; text-align: right; word-break: break-word; }
+    .hidden { display: none !important; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 16px;
+    }
+    @media (max-width: 600px) {
+      .card { padding: 16px; }
+      .header-inner { padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <img src="/static/img/attenix_logo_dark.png" alt="ATTENIX">
+      </div>
+      <div class="header-meta">
+        <span id="dbBadge" class="badge {{ '' if connected else 'warn' }}">
+          {{ 'Live · ' + engine if connected else 'Degraded' }}
+        </span>
+        <span id="userBadge" class="badge dark hidden"></span>
+        <button id="signOutBtn" type="button" class="btn alt sm hidden">Sign out</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- SIGNED-OUT VIEW -->
+    <section id="authView">
+      <div class="hero-grid">
+        <div class="card">
+          <h1>ATTENIX College Console</h1>
+          <p class="muted">Live attendance &amp; academic management backend connected to Neon PostgreSQL.</p>
+          <div class="stats-grid">
+            <div class="stat"><div class="num" id="pubUsers">{{ counts.users }}</div><div class="lbl">Accounts</div></div>
+            <div class="stat"><div class="num" id="pubDepts">{{ counts.departments }}</div><div class="lbl">Departments</div></div>
+            <div class="stat"><div class="num" id="pubSessions">{{ counts.sessions }}</div><div class="lbl">Classes / Sessions</div></div>
+            <div class="stat"><div class="num" id="pubStudents">{{ counts.students }}</div><div class="lbl">Students</div></div>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button type="button" class="btn alt" id="checkHealthBtn">Check system status</button>
+            <a class="btn mint" href="https://github.com/FAWZUALEAMAN/ATTENIX/releases/tag/latest" target="_blank" rel="noopener">Download Android APK</a>
+          </div>
+          <div id="healthPanel" class="info-list" style="margin-top:14px">
+            <div class="info-row"><span>Database</span><span class="pill {{ 'ok' if connected else 'err' }}">{{ 'Connected (' + engine + ')' if connected else 'Check DATABASE_URL' }}</span></div>
+            <div class="info-row"><span>Timezone</span><span>Asia/Kolkata (IST)</span></div>
+            <div class="info-row"><span>Data isolation</span><span class="pill info">Dept + DA/DC Year &amp; Class Scoped</span></div>
+            <div class="info-row"><span>API Version</span><span>v1.1.0</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Sign in to Web Console</h2>
+          <p class="muted" style="margin-bottom:14px">Use your Student ID / Faculty ID &amp; DOB (<code>DDMMYYYY</code>), or <code>Super admin</code> credentials.</p>
+          <form id="loginForm">
+            <div class="field">
+              <label for="loginId">Username / Faculty ID / Student ID</label>
+              <input id="loginId" name="identifier" autocomplete="username" placeholder="e.g. Super admin or FAC001" required>
+            </div>
+            <div class="field">
+              <label for="loginPw">Password / DOB (DDMMYYYY)</label>
+              <input id="loginPw" name="password" type="password" autocomplete="current-password" placeholder="Enter password or DDMMYYYY" required>
+            </div>
+            <div id="loginError" class="toast err" style="margin-bottom:10px"></div>
+            <button type="submit" class="btn" style="inline-size:100%" id="loginSubmit">Sign in</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- SIGNED-IN CONSOLE -->
+    <section id="appView" class="hidden">
+      <div class="tabs" role="tablist" aria-label="Console sections">
+        <button class="tab-btn" role="tab" aria-selected="true" data-tab="overview">Overview</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="departments">Departments</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="accounts">Accounts</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="students">Students</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="sessions">Classes</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="access">Cross-Dept Access</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="calendar">Calendar</button>
+      </div>
+
+      <!-- OVERVIEW -->
+      <div class="card tab-pane" data-pane="overview">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0" id="ovTitle">Workspace Overview</h2>
+            <p class="muted" id="ovSub">Synced with Neon PostgreSQL</p>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn alt sm" id="refreshBtn">Refresh</button>
+            <a class="btn mint sm" href="https://github.com/FAWZUALEAMAN/ATTENIX/releases/tag/latest" target="_blank" rel="noopener">Android APK</a>
+          </div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat"><div class="num" id="stDepts">0</div><div class="lbl">Departments</div></div>
+          <div class="stat"><div class="num" id="stUsers">0</div><div class="lbl">Visible Accounts</div></div>
+          <div class="stat"><div class="num" id="stStudents">0</div><div class="lbl">Visible Students</div></div>
+          <div class="stat"><div class="num" id="stSessions">0</div><div class="lbl">Visible Classes</div></div>
+        </div>
+        <div class="info-list">
+          <div class="info-row"><span>Visible departments</span><span id="ovScope">—</span></div>
+          <div class="info-row"><span>Calendar Day Order</span><span id="ovDayOrder">—</span></div>
+          <div class="info-row"><span>Last synced</span><span id="ovSync">—</span></div>
+        </div>
+      </div>
+
+      <!-- DEPARTMENTS -->
+      <div class="card tab-pane hidden" data-pane="departments">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">Departments</h2>
+            <p class="muted">Super Admin &amp; Principal can create, edit, or remove departments.</p>
+          </div>
+          <button type="button" class="btn sm" id="addDeptBtn">+ Add Department</button>
+        </div>
+        <div id="deptList"></div>
+      </div>
+
+      <!-- ACCOUNTS -->
+      <div class="card tab-pane hidden" data-pane="accounts">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">Accounts &amp; Roles</h2>
+            <p class="muted">Non-Super Admin passwords are automatically generated from Date of Birth (<code>DDMMYYYY</code>).</p>
+          </div>
+          <button type="button" class="btn sm" id="addAccountBtn">+ Add Account</button>
+        </div>
+        <div id="accountList"></div>
+      </div>
+
+      <!-- STUDENTS -->
+      <div class="card tab-pane hidden" data-pane="students">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">Students</h2>
+            <p class="muted" id="studentScopeNote">Strictly isolated by department, year, and class/section.</p>
+          </div>
+          <button type="button" class="btn sm" id="addStudentBtn">+ Add Student</button>
+        </div>
+        <div id="studentList"></div>
+      </div>
+
+      <!-- SESSIONS / CLASSES -->
+      <div class="card tab-pane hidden" data-pane="sessions">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">Classes &amp; Sessions</h2>
+            <p class="muted">Create or manage scheduled periods (I–V).</p>
+          </div>
+          <button type="button" class="btn sm" id="addSessionBtn">+ Add Class / Session</button>
+        </div>
+        <div id="sessionList"></div>
+      </div>
+
+      <!-- CROSS-DEPT ACCESS -->
+      <div class="card tab-pane hidden" data-pane="access">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0">Cross-Department Data Access</h2>
+            <p class="muted">Applies to all departments. Staff cannot view another department's students unless its DA/HOD approves, or its DC enables specific years &amp; classes.</p>
+          </div>
+          <button type="button" class="btn sm" id="reqAccessBtn">+ Request Access</button>
+        </div>
+        <div id="accessList"></div>
+      </div>
+
+      <!-- CALENDAR -->
+      <div class="card tab-pane hidden" data-pane="calendar">
+        <h2>Common College Calendar</h2>
+        <p class="muted" style="margin-bottom:14px">Rolling 6-day Day Order (I–VI) in <code>Asia/Kolkata</code>.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="calDate">College Date Label</label>
+            <input id="calDate" placeholder="Tue, 29 Dec 2026">
+          </div>
+          <div class="field">
+            <label for="calOrder">Current Day Order</label>
+            <select id="calOrder">
+              <option value="1">Day Order I</option>
+              <option value="2">Day Order II</option>
+              <option value="3">Day Order III</option>
+              <option value="4">Day Order IV</option>
+              <option value="5">Day Order V</option>
+              <option value="6">Day Order VI</option>
+            </select>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="saveCalBtn">Save Calendar</button>
+          <button type="button" class="btn alt" id="confirmSatBtn">Confirm Working Saturday</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>ATTENIX · Single-College Attendance System · Live on Render &amp; Neon PostgreSQL</footer>
+
+  <!-- REUSABLE MODAL DIALOG -->
+  <dialog id="modal" closedby="any" aria-labelledby="modalTitle">
+    <div class="dlg-head">
+      <h1 id="modalTitle">Dialog</h1>
+      <button type="button" class="btn alt sm" id="modalCloseBtn" aria-label="Close dialog">Close</button>
+    </div>
+    <form id="modalForm">
+      <div class="dlg-body" id="modalBody"></div>
+      <div class="dlg-foot">
+        <button type="button" class="btn alt" id="modalCancelBtn">Cancel</button>
+        <button type="submit" class="btn" id="modalSubmitBtn">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+  (() => {
+    const API = '/api/v1';
+    const state = {
+      token: sessionStorage.getItem('attenix_token') || '',
+      user: JSON.parse(sessionStorage.getItem('attenix_user') || 'null'),
+      data: null,
+      activeTab: 'overview',
+      modalSubmit: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    function toast(msg, type = 'ok') {
+      const el = $('toast');
+      el.textContent = msg;
+      el.className = `toast show ${type}`;
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.className = 'toast'; }, 5000);
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+      if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+      const resp = await fetch(API + path, { ...opts, headers });
+      let json = null;
+      try { json = await resp.json(); } catch (_) {}
+      if (!resp.ok) {
+        const msg = (json && (json.message || json.error)) || `Request failed (${resp.status})`;
+        throw new Error(msg);
+      }
+      return json || {};
+    }
+
+    // Native <dialog> light-dismiss fallback for browsers without closedBy
+    const dlg = $('modal');
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      let outside = false;
+      const isOut = (e) => {
+        const r = dlg.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      dlg.addEventListener('pointerdown', (e) => { outside = isOut(e); });
+      dlg.addEventListener('pointerup', (e) => { if (outside && isOut(e)) dlg.close(); });
+    }
+    dlg.addEventListener('close', () => { dlg.returnValue = ''; state.modalSubmit = null; });
+    $('modalCloseBtn').addEventListener('click', () => dlg.close());
+    $('modalCancelBtn').addEventListener('click', () => dlg.close());
+    $('modalForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!state.modalSubmit) return;
+      const btn = $('modalSubmitBtn');
+      btn.disabled = true;
+      try {
+        await state.modalSubmit(new FormData(e.target), e.target);
+        dlg.close();
+      } catch (err) {
+        toast(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    function openModal(title, html, submitLabel, onSubmit) {
+      $('modalTitle').textContent = title;
+      $('modalBody').innerHTML = html;
+      $('modalSubmitBtn').textContent = submitLabel || 'Save';
+      state.modalSubmit = onSubmit;
+      dlg.showModal();
+    }
+
+    function roleHas(r) {
+      const roles = (state.user && state.user.roles) || [];
+      return roles.includes(r);
+    }
+
+    function setTab(name) {
+      state.activeTab = name;
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        b.setAttribute('aria-selected', String(b.dataset.tab === name));
+      });
+      document.querySelectorAll('.tab-pane').forEach((p) => {
+        p.classList.toggle('hidden', p.dataset.pane !== name);
+      });
+    }
+    document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+    async function checkHealth() {
+      try {
+        const h = await apiFetch('/health');
+        const ok = h.status === 'ok';
+        $('dbBadge').textContent = ok ? `Live · ${h.db_engine}` : 'Degraded';
+        $('dbBadge').className = ok ? 'badge' : 'badge warn';
+        if (h.counts) {
+          $('pubUsers').textContent = h.counts.users ?? 0;
+          $('pubSessions').textContent = h.counts.sessions ?? 0;
+          $('pubStudents').textContent = h.counts.students ?? 0;
+        }
+        $('healthPanel').innerHTML = `
+          <div class="info-row"><span>Status</span><span class="pill ${ok ? 'ok' : 'err'}">${ok ? 'Healthy' : 'Degraded'}</span></div>
+          <div class="info-row"><span>Database</span><span>${esc(h.db_engine)} (${h.db_connected ? 'Connected' : 'Offline'})</span></div>
+          <div class="info-row"><span>Timezone</span><span>${esc(h.college_timezone)}</span></div>
+          <div class="info-row"><span>Edit Window</span><span>${esc(h.edit_window_seconds)}s</span></div>
+          <div class="info-row"><span>Server Time (UTC)</span><span>${esc((h.server_time_utc || '').replace('T', ' ').slice(0, 19))}</span></div>
+          <div class="info-row"><span>API Version</span><span>v${esc(h.version)}</span></div>
+        `;
+        toast('System status refreshed.', 'ok');
+      } catch (err) {
+        toast('Could not reach health endpoint: ' + err.message, 'err');
+      }
+    }
+    $('checkHealthBtn').addEventListener('click', checkHealth);
+
+    async function loadBootstrap() {
+      if (!state.token || !state.user) return;
+      try {
+        const d = await apiFetch('/bootstrap');
+        state.data = d;
+        renderConsole();
+      } catch (err) {
+        toast('Failed to load workspace: ' + err.message, 'err');
+      }
+    }
+
+    function renderConsole() {
+      const signedIn = Boolean(state.token && state.user);
+      $('authView').classList.toggle('hidden', signedIn);
+      $('appView').classList.toggle('hidden', !signedIn);
+      $('userBadge').classList.toggle('hidden', !signedIn);
+      $('signOutBtn').classList.toggle('hidden', !signedIn);
+      if (!signedIn) return;
+
+      const u = state.user;
+      $('userBadge').textContent = `${u.full_name || u.identifier} · ${u.active_role}`;
+      const d = state.data;
+      if (!d) return;
+
+      const isSa = roleHas('superAdmin');
+      const isPrin = roleHas('principal');
+      const isDa = roleHas('departmentAdmin');
+      const isDc = roleHas('departmentCoordinator');
+      const myDept = String(u.department || '').toUpperCase();
+
+      // Overview
+      $('stDepts').textContent = d.departments.length;
+      $('stUsers').textContent = d.users.length;
+      $('stStudents').textContent = d.students.length;
+      $('stSessions').textContent = d.sessions.length;
+      $('ovTitle').textContent = (isSa || isPrin) ? 'College-Wide Overview' : `${myDept} Department Workspace`;
+      $('ovScope').textContent = d.allowed_departments === 'all' ? 'All departments (SA / Principal)' : (d.allowed_departments.join(', ') || 'Own record only');
+      $('ovDayOrder').textContent = `${d.calendar.college_date_label} · Day Order ${d.calendar.current_day_order}`;
+      $('ovSync').textContent = d.last_sync_label || 'Just now';
+
+      // Calendar fields
+      $('calDate').value = d.calendar.college_date_label || '';
+      $('calOrder').value = String(d.calendar.current_day_order || 1);
+
+      // Permission buttons visibility
+      $('addDeptBtn').classList.toggle('hidden', !(isSa || isPrin));
+      $('addAccountBtn').classList.toggle('hidden', !(isSa || isPrin || isDa || isDc));
+      $('addStudentBtn').classList.toggle('hidden', !(isPrin || isDa || isDc));
+      $('addSessionBtn').classList.toggle('hidden', !(isPrin || isDa || isDc));
+      $('reqAccessBtn').classList.toggle('hidden', isSa || isPrin || d.departments.filter((x) => x.code.toUpperCase() !== myDept).length === 0);
+
+      // Departments table
+      if (!d.departments.length) {
+        $('deptList').innerHTML = '<div class="empty">No departments created yet.</div>';
+      } else {
+        $('deptList').innerHTML = `<div class="table-scroll"><table><thead><tr>
+          <th>Code</th><th>Name &amp; Programme</th><th>Type</th><th>Duration</th><th>Sections</th><th>HOD</th><th>Actions</th>
+        </tr></thead><tbody>${d.departments.map((x) => `<tr>
+          <td><strong>${esc(x.code)}</strong></td>
+          <td>${esc(x.name)}<div style="font-size:12px;color:var(--muted)">${esc(x.programme_name)}</div></td>
+          <td><span class="pill info">${esc(x.degree_type)}</span></td>
+          <td>${esc(x.course_duration)} (${x.num_semesters} sem)</td>
+          <td>${x.sections}</td>
+          <td>${esc(x.assigned_hod || 'Unassigned')}</td>
+          <td>${(isSa || isPrin) ? `<button class="btn alt sm" data-edit-dept="${esc(x.code)}">Edit</button> <button class="btn danger sm" data-del-dept="${esc(x.code)}">Delete</button>` : '—'}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+      }
+
+      // Accounts table
+      if (!d.users.length) {
+        $('accountList').innerHTML = '<div class="empty">No accounts visible in your scope.</div>';
+      } else {
+        $('accountList').innerHTML = `<div class="table-scroll"><table><thead><tr>
+          <th>ID / Email</th><th>Name</th><th>Dept</th><th>Roles</th><th>DOB</th><th>Status</th><th>Actions</th>
+        </tr></thead><tbody>${d.users.map((x) => `<tr>
+          <td><strong>${esc(x.employee_id || '')}</strong><div style="font-size:12px;color:var(--muted)">${esc(x.identifier)}</div></td>
+          <td>${esc(x.full_name)}</td>
+          <td>${esc(x.department)}</td>
+          <td>${(x.roles || []).map((r) => `<span class="pill info">${esc(r)}</span>`).join(' ')}</td>
+          <td>${esc(x.dob || '—')}</td>
+          <td><span class="pill ${x.is_active ? 'ok' : 'err'}">${x.is_active ? 'Active' : 'Disabled'}</span></td>
+          <td>${x.active_role !== 'superAdmin' && (isSa || isPrin || isDa) ? `<div class="btn-row">
+            ${(isSa || isPrin) && !(x.roles || []).includes('departmentAdmin') ? `<button class="btn alt sm" data-appoint="${x.id}:departmentAdmin">Make HOD</button>` : ''}
+            ${(isSa || isPrin || isDa) && !(x.roles || []).includes('departmentCoordinator') ? `<button class="btn alt sm" data-appoint="${x.id}:departmentCoordinator">Make DC</button>` : ''}
+            ${(isSa || isPrin) && (x.roles || []).includes('departmentAdmin') ? `<button class="btn danger sm" data-revoke="${x.id}:departmentAdmin">Remove DA</button>` : ''}
+            ${(isSa || isPrin || isDa) && (x.roles || []).includes('departmentCoordinator') ? `<button class="btn danger sm" data-revoke="${x.id}:departmentCoordinator">Remove DC</button>` : ''}
+          </div>` : '—'}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+      }
+
+      // Students table
+      if (!d.students.length) {
+        $('studentList').innerHTML = '<div class="empty">No students visible in your department scope yet.</div>';
+      } else {
+        $('studentList').innerHTML = `<div class="table-scroll"><table><thead><tr>
+          <th>Reg No.</th><th>Name</th><th>Dept</th><th>Year</th><th>Class</th><th>DOB</th><th>Actions</th>
+        </tr></thead><tbody>${d.students.map((s) => `<tr>
+          <td><strong>${esc(s.reg_no)}</strong></td>
+          <td>${esc(s.name)}</td>
+          <td>${esc(s.department)}</td>
+          <td>${esc(s.year)}</td>
+          <td>${esc(s.section)}</td>
+          <td>${esc(s.dob || '—')}</td>
+          <td>${(isPrin || ((isDa || isDc) && s.department.toUpperCase() === myDept)) ? `<button class="btn danger sm" data-del-student="${esc(s.id)}">Remove</button>` : '<span class="pill info">Read-only</span>'}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+      }
+
+      // Sessions table
+      if (!d.sessions.length) {
+        $('sessionList').innerHTML = '<div class="empty">No classes or sessions created yet.</div>';
+      } else {
+        $('sessionList').innerHTML = `<div class="table-scroll"><table><thead><tr>
+          <th>Period</th><th>Class</th><th>Subject</th><th>Dept</th><th>Faculty</th><th>Room</th><th>Actions</th>
+        </tr></thead><tbody>${d.sessions.map((s) => `<tr>
+          <td><strong>P${s.period}</strong></td>
+          <td>${esc(s.class_title)}</td>
+          <td>${esc(s.subject)}</td>
+          <td>${esc(s.department)}</td>
+          <td>${esc(s.faculty_name)}</td>
+          <td>${esc(s.room)}</td>
+          <td>${(isPrin || isDa || isDc) ? `<button class="btn danger sm" data-del-session="${esc(s.id)}">Delete</button>` : '—'}</td>
+        </tr>`).join('')}</tbody></table></div>`;
+      }
+
+      // Cross-dept access grants
+      const grants = d.access_grants || [];
+      if (!grants.length) {
+        $('accessList').innerHTML = '<div class="empty">No cross-department access requests yet.</div>';
+      } else {
+        $('accessList').innerHTML = `<div class="table-scroll"><table><thead><tr>
+          <th>From → To</th><th>Scope</th><th>Reason</th><th>Status</th><th>Actions</th>
+        </tr></thead><tbody>${grants.map((g) => {
+          const scopeY = (g.allowed_years && g.allowed_years.length) ? 'Year ' + g.allowed_years.join(', ') : 'All years';
+          const scopeS = (g.allowed_sections && g.allowed_sections.length) ? 'Class ' + g.allowed_sections.join(', ') : 'All classes';
+          const isTarget = String(g.target_department || '').toUpperCase() === myDept;
+          const canManage = isPrin || ((isDa || isDc) && isTarget);
+          const pillCls = g.status === 'approved' ? 'ok' : (g.status === 'pending' ? 'warn' : 'err');
+          return `<tr>
+            <td><strong>${esc(g.requester_department)} → ${esc(g.target_department)}</strong><div style="font-size:12px;color:var(--muted)">${esc(g.requester_name)}</div></td>
+            <td><span class="pill info">${esc(scopeY)} · ${esc(scopeS)}</span></td>
+            <td>${esc(g.reason)}</td>
+            <td><span class="pill ${pillCls}">${esc(g.status)}</span></td>
+            <td>${canManage ? `<div class="btn-row">
+              ${g.status === 'pending' ? `<button class="btn sm" data-grant-approve="${g.id}">${isDa || isPrin ? 'Approve' : 'Enable classes'}</button><button class="btn alt sm" data-grant-act="${g.id}:rejected">Reject</button>` : ''}
+              ${g.status === 'approved' ? `<button class="btn alt sm" data-grant-approve="${g.id}">Edit scope</button><button class="btn danger sm" data-grant-act="${g.id}:revoked">Revoke</button>` : ''}
+            </div>` : '—'}</td>
+          </tr>`;
+        }).join('')}</tbody></table></div>`;
+      }
+
+      bindRowActions();
+    }
+
+    function bindRowActions() {
+      document.querySelectorAll('[data-edit-dept]').forEach((b) => b.onclick = () => {
+        const dept = state.data.departments.find((x) => x.code === b.dataset.editDept);
+        if (dept) openDeptModal(dept);
+      });
+      document.querySelectorAll('[data-del-dept]').forEach((b) => b.onclick = async () => {
+        if (!confirm(`Delete department ${b.dataset.delDept}?`)) return;
+        try { await apiFetch(`/departments/${encodeURIComponent(b.dataset.delDept)}`, { method: 'DELETE' }); toast('Department deleted.'); loadBootstrap(); }
+        catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-appoint]').forEach((b) => b.onclick = async () => {
+        const [uid, target_role] = b.dataset.appoint.split(':');
+        try { await apiFetch('/users/appoint', { method: 'POST', body: JSON.stringify({ user_id: Number(uid), target_role, actor_role: state.user.active_role }) }); toast('Role appointed.'); loadBootstrap(); }
+        catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-revoke]').forEach((b) => b.onclick = async () => {
+        const [uid, role] = b.dataset.revoke.split(':');
+        try { await apiFetch(`/users/${uid}/revoke-role`, { method: 'POST', body: JSON.stringify({ role, actor_role: state.user.active_role }) }); toast('Role removed; faculty account retained.'); loadBootstrap(); }
+        catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-del-student]').forEach((b) => b.onclick = async () => {
+        if (!confirm('Remove this student record?')) return;
+        try { await apiFetch(`/students/${encodeURIComponent(b.dataset.delStudent)}`, { method: 'DELETE' }); toast('Student removed.'); loadBootstrap(); }
+        catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-del-session]').forEach((b) => b.onclick = async () => {
+        if (!confirm('Delete this class/session?')) return;
+        try { await apiFetch(`/sessions/${encodeURIComponent(b.dataset.delSession)}`, { method: 'DELETE' }); toast('Class deleted.'); loadBootstrap(); }
+        catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-grant-act]').forEach((b) => b.onclick = async () => {
+        const [id, status] = b.dataset.grantAct.split(':');
+        try { await apiFetch(`/access-grants/${id}/decision`, { method: 'POST', body: JSON.stringify({ status }) }); toast(`Access ${status}.`); loadBootstrap(); }
+        catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-grant-approve]').forEach((b) => b.onclick = () => {
+        const g = (state.data.access_grants || []).find((x) => String(x.id) === b.dataset.grantApprove);
+        if (g) openApproveGrantModal(g);
+      });
+    }
+
+    function openDeptModal(existing = null) {
+      openModal(existing ? `Edit ${existing.code}` : 'Add Department', `
+        <div class="form-grid">
+          <div class="field"><label>Code</label><input name="code" value="${esc(existing?.code || '')}" ${existing ? 'readonly' : 'required'} placeholder="e.g. CS"></div>
+          <div class="field"><label>Degree Type</label><select name="degree_type"><option ${existing?.degree_type==='UG'?'selected':''}>UG</option><option ${existing?.degree_type==='PG'?'selected':''}>PG</option></select></div>
+        </div>
+        <div class="field"><label>Department Name</label><input name="name" value="${esc(existing?.name || '')}" required placeholder="e.g. Computer Science"></div>
+        <div class="field"><label>Programme Name</label><input name="programme_name" value="${esc(existing?.programme_name || '')}" placeholder="e.g. B.Sc. Computer Science"></div>
+        <div class="form-grid">
+          <div class="field"><label>Course Duration</label><input name="course_duration" value="${esc(existing?.course_duration || '3 Years')}"></div>
+          <div class="field"><label>Semesters</label><input name="num_semesters" type="number" min="1" value="${esc(existing?.num_semesters || 6)}"></div>
+          <div class="field"><label>Sections</label><input name="sections" type="number" min="1" value="${esc(existing?.sections || 4)}"></div>
+        </div>
+        <div class="field"><label>Department Email</label><input name="department_email" type="email" value="${esc(existing?.department_email || '')}"></div>
+      `, existing ? 'Save Changes' : 'Create Department', async (fd) => {
+        const body = Object.fromEntries(fd.entries());
+        body.num_semesters = Number(body.num_semesters || 6);
+        body.sections = Number(body.sections || 4);
+        body.actor_role = state.user.active_role;
+        if (existing) {
+          await apiFetch(`/departments/${encodeURIComponent(existing.code)}`, { method: 'PATCH', body: JSON.stringify(body) });
+          toast('Department updated.');
+        } else {
+          await apiFetch('/departments', { method: 'POST', body: JSON.stringify(body) });
+          toast('Department created.');
+        }
+        loadBootstrap();
+      });
+    }
+
+    function openAccountModal() {
+      const deptOpts = (state.data?.departments || []).map((x) => `<option value="${esc(x.code)}">${esc(x.code)} · ${esc(x.name)}</option>`).join('') || '<option value="BCA">BCA</option>';
+      const roleOpts = roleHas('superAdmin')
+        ? '<option value="faculty">Faculty</option><option value="principal">Principal</option>'
+        : '<option value="faculty">Faculty</option>';
+      openModal('Add Account', `
+        <div class="form-grid">
+          <div class="field"><label>Employee / Faculty ID</label><input name="employee_id" placeholder="e.g. FAC001" required></div>
+          <div class="field"><label>Role</label><select name="active_role">${roleOpts}</select></div>
+        </div>
+        <div class="field"><label>Full Name</label><input name="full_name" required></div>
+        <div class="form-grid">
+          <div class="field"><label>Email / Login ID</label><input name="identifier" type="email" required></div>
+          <div class="field"><label>Date of Birth (DD-MM-YYYY)</label><input name="dob" placeholder="15-04-1990" required></div>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Department</label><select name="department">${deptOpts}</select></div>
+          <div class="field"><label>Designation</label><input name="designation" value="Assistant Professor"></div>
+        </div>
+      `, 'Create Account', async (fd) => {
+        const body = Object.fromEntries(fd.entries());
+        body.actor_role = state.user.active_role;
+        await apiFetch('/users', { method: 'POST', body: JSON.stringify(body) });
+        toast('Account created with DOB password (DDMMYYYY).');
+        loadBootstrap();
+      });
+    }
+
+    function openStudentModal() {
+      const deptOpts = (state.data?.departments || []).map((x) => `<option value="${esc(x.code)}">${esc(x.code)}</option>`).join('') || `<option value="${esc(state.user.department || 'BCA')}">${esc(state.user.department || 'BCA')}</option>`;
+      openModal('Add Student', `
+        <div class="form-grid">
+          <div class="field"><label>Registration No.</label><input name="reg_no" required placeholder="e.g. 24001"></div>
+          <div class="field"><label>Date of Birth (DD-MM-YYYY)</label><input name="dob" required placeholder="20-02-2007"></div>
+        </div>
+        <div class="field"><label>Full Name</label><input name="name" required></div>
+        <div class="form-grid">
+          <div class="field"><label>Department</label><select name="department">${deptOpts}</select></div>
+          <div class="field"><label>Year</label><select name="year"><option>I</option><option>II</option><option selected>III</option><option>IV</option></select></div>
+          <div class="field"><label>Class / Section</label><input name="section" value="A" required></div>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Email</label><input name="email" type="email"></div>
+          <div class="field"><label>Mobile</label><input name="mobile"></div>
+        </div>
+      `, 'Add Student', async (fd) => {
+        const body = Object.fromEntries(fd.entries());
+        body.actor_role = state.user.active_role;
+        await apiFetch('/students', { method: 'POST', body: JSON.stringify(body) });
+        toast('Student added.');
+        loadBootstrap();
+      });
+    }
+
+    function openSessionModal() {
+      const deptOpts = (state.data?.departments || []).map((x) => `<option value="${esc(x.code)}">${esc(x.code)}</option>`).join('') || `<option value="${esc(state.user.department || 'BCA')}">${esc(state.user.department || 'BCA')}</option>`;
+      openModal('Add Class / Session', `
+        <div class="form-grid">
+          <div class="field"><label>Period (1–5)</label><input name="period" type="number" min="1" max="5" value="1" required></div>
+          <div class="field"><label>Department</label><select name="department">${deptOpts}</select></div>
+        </div>
+        <div class="field"><label>Class Title</label><input name="class_title" required placeholder="e.g. III BCA A"></div>
+        <div class="field"><label>Subject</label><input name="subject" required placeholder="e.g. Data Structures"></div>
+        <div class="form-grid">
+          <div class="field"><label>Faculty Name</label><input name="faculty_name" value="${esc(state.user.full_name || '')}"></div>
+          <div class="field"><label>Room</label><input name="room" value="Room 101"></div>
+        </div>
+      `, 'Create Class', async (fd) => {
+        const body = Object.fromEntries(fd.entries());
+        body.period = Number(body.period || 1);
+        body.actor_role = state.user.active_role;
+        await apiFetch('/sessions', { method: 'POST', body: JSON.stringify(body) });
+        toast('Class / session created.');
+        loadBootstrap();
+      });
+    }
+
+    function scopeCheckboxes(prefix, years = [], secs = []) {
+      const yc = ['I','II','III','IV'].map((y) => `<label class="chip-check"><input type="checkbox" name="${prefix}_years" value="${y}" ${years.includes(y)?'checked':''}>Year ${y}</label>`).join('');
+      const sc = ['A','B','C','D'].map((s) => `<label class="chip-check"><input type="checkbox" name="${prefix}_sections" value="${s}" ${secs.includes(s)?'checked':''}>Class ${s}</label>`).join('');
+      return `<div class="field"><label>Years</label><div class="chips">${yc}</div></div>
+              <div class="field"><label>Classes / Sections</label><div class="chips">${sc}</div></div>`;
+    }
+
+    function openRequestAccessModal() {
+      const myDept = String(state.user.department || '').toUpperCase();
+      const others = (state.data?.departments || []).filter((x) => x.code.toUpperCase() !== myDept);
+      if (!others.length) return toast('No other departments available.', 'err');
+      openModal('Request Cross-Dept Access', `
+        <div class="field"><label>Target Department</label><select name="target_department">${others.map((x) => `<option value="${esc(x.code)}">${esc(x.code)} · ${esc(x.name)}</option>`).join('')}</select></div>
+        ${scopeCheckboxes('req')}
+        <div class="field"><label>Reason</label><textarea name="reason" rows="2" placeholder="Interdepartmental class or academic work"></textarea></div>
+      `, 'Send Request', async (fd) => {
+        await apiFetch('/access-grants', {
+          method: 'POST',
+          body: JSON.stringify({
+            target_department: fd.get('target_department'),
+            allowed_years: fd.getAll('req_years'),
+            allowed_sections: fd.getAll('req_sections'),
+            reason: fd.get('reason'),
+          }),
+        });
+        toast('Access request submitted for DA/HOD or DC review.');
+        loadBootstrap();
+      });
+    }
+
+    function openApproveGrantModal(g) {
+      const isDcOnly = roleHas('departmentCoordinator') && !roleHas('departmentAdmin') && !roleHas('principal');
+      openModal(isDcOnly ? 'Enable Years & Classes (DC)' : 'Approve Cross-Dept Access', `
+        <p class="muted" style="margin-bottom:12px"><strong>${esc(g.requester_name)}</strong> (${esc(g.requester_department)}) → <strong>${esc(g.target_department)}</strong>${isDcOnly ? '<br>As DC, select at least one specific year or class.' : ''}</p>
+        ${scopeCheckboxes('app', g.allowed_years || [], g.allowed_sections || [])}
+      `, isDcOnly ? 'Enable Selected Scope' : 'Approve & Save', async (fd) => {
+        const yrs = fd.getAll('app_years');
+        const secs = fd.getAll('app_sections');
+        if (isDcOnly && !yrs.length && !secs.length) throw new Error('Select at least one year or class/section.');
+        await apiFetch(`/access-grants/${g.id}/decision`, {
+          method: 'POST',
+          body: JSON.stringify({ status: 'approved', allowed_years: yrs, allowed_sections: secs }),
+        });
+        toast('Access updated.');
+        loadBootstrap();
+      });
+    }
+
+    // Top-level listeners
+    $('addDeptBtn').addEventListener('click', () => openDeptModal());
+    $('addAccountBtn').addEventListener('click', openAccountModal);
+    $('addStudentBtn').addEventListener('click', openStudentModal);
+    $('addSessionBtn').addEventListener('click', openSessionModal);
+    $('reqAccessBtn').addEventListener('click', openRequestAccessModal);
+    $('refreshBtn').addEventListener('click', loadBootstrap);
+
+    $('saveCalBtn').addEventListener('click', async () => {
+      try {
+        await apiFetch('/calendar/day-order', {
+          method: 'POST',
+          body: JSON.stringify({
+            college_date_label: $('calDate').value,
+            current_day_order: Number($('calOrder').value),
+            actor_role: state.user.active_role,
+          }),
+        });
+        toast('Calendar updated.');
+        loadBootstrap();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+
+    $('confirmSatBtn').addEventListener('click', async () => {
+      try {
+        await apiFetch('/calendar/confirm-saturday', { method: 'POST', body: '{}' });
+        toast('Working Saturday confirmed.');
+        loadBootstrap();
+      } catch (err) { toast(err.message, 'err'); }
+    });
+
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('loginError').className = 'toast err';
+      const btn = $('loginSubmit');
+      btn.disabled = true;
+      try {
+        const res = await apiFetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ identifier: $('loginId').value.trim(), password: $('loginPw').value }),
+        });
+        state.token = res.access_token;
+        state.user = res.user;
+        sessionStorage.setItem('attenix_token', state.token);
+        sessionStorage.setItem('attenix_user', JSON.stringify(state.user));
+        toast(`Welcome, ${state.user.full_name || state.user.identifier}!`);
+        await loadBootstrap();
+      } catch (err) {
+        $('loginError').textContent = err.message;
+        $('loginError').className = 'toast show err';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $('signOutBtn').addEventListener('click', () => {
+      state.token = '';
+      state.user = null;
+      state.data = null;
+      sessionStorage.removeItem('attenix_token');
+      sessionStorage.removeItem('attenix_user');
+      renderConsole();
+      toast('Signed out.');
+    });
+
+    if (state.token && state.user) {
+      renderConsole();
+      loadBootstrap();
+    }
+  })();
+  </script>
+</body>
+</html>

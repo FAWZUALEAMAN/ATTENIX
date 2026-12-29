@@ -35,7 +35,7 @@ def _dob_to_password(raw_dob: str | None) -> str:
 
 def create_app():
     import jwt
-    from flask import Blueprint, Flask, jsonify, render_template_string, request
+    from flask import Blueprint, Flask, jsonify, render_template, request
     from werkzeug.security import check_password_hash
 
     from .models import (
@@ -1454,52 +1454,6 @@ def create_app():
             connected = True
         except Exception:
             connected = False
-        return render_template_string("""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ATTENIX API Console</title>
-  <style>
-    *{box-sizing:border-box}
-    body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:#F5F7FC;color:#142143}
-    header{background:#142143;color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-    header img{height:32px}
-    .wrap{max-width:960px;margin:24px auto;padding:0 16px}
-    .card{background:#fff;border-radius:16px;padding:22px;margin-bottom:16px;border:1px solid #E0E6F2}
-    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
-    .stat{background:#F5F7FC;border:1px solid #E0E6F2;border-radius:12px;padding:14px}
-    .stat .num{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;color:#4938C9}
-    .stat .lbl{font-size:12px;color:#4B5874;font-weight:600;margin-top:2px}
-    .badge{display:inline-block;background:#80E6CD;color:#142143;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px}
-    .pill{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px;background:{{ '#E5F6EF' if connected else '#FDECEF' }};color:{{ '#0E7A53' if connected else '#C5283D' }}}
-    code{background:#EEF1FA;padding:2px 6px;border-radius:6px;font-size:13px}
-    a.btn{display:inline-block;background:#4938C9;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;margin-right:8px}
-    a.btn.alt{background:#fff;color:#142143;border:1px solid #E0E6F2}
-  </style>
-</head>
-<body>
-  <header>
-    <img src="/static/img/attenix_logo_dark.png" alt="ATTENIX">
-    <span class="badge">{{ 'Live · ' + engine if connected else 'Degraded' }}</span>
-  </header>
-  <div class="wrap">
-    <div class="card">
-      <h1 style="margin:0 0 8px">ATTENIX Backend API</h1>
-      <p style="margin:0 0 14px;color:#4B5874">Database: <span class="pill">{{ 'Connected (' + engine + ')' if connected else 'Check DATABASE_URL' }}</span> · Timezone: <code>Asia/Kolkata</code></p>
-      <div class="grid">
-        <div class="stat"><div class="num">{{ counts.users }}</div><div class="lbl">Accounts</div></div>
-        <div class="stat"><div class="num">{{ counts.departments }}</div><div class="lbl">Departments</div></div>
-        <div class="stat"><div class="num">{{ counts.sessions }}</div><div class="lbl">Classes / Sessions</div></div>
-        <div class="stat"><div class="num">{{ counts.students }}</div><div class="lbl">Students</div></div>
-      </div>
-      <div style="margin-top:12px">
-        <a class="btn" href="/api/v1/health">Check /api/v1/health</a>
-        <a class="btn alt" href="/api/v1/bootstrap">View /api/v1/bootstrap</a>
-      </div>
-    </div>
-  </div>
-</body>
-</html>""", connected=connected, engine=engine, counts=counts)
+        return render_template("console.html", connected=connected, engine=engine, counts=counts)
 
     return app
