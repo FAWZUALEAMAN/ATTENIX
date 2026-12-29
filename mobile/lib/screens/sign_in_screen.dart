@@ -127,7 +127,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           ),
                           const SizedBox(height: 4),
                           ElevatedButton(
-                            onPressed: () => c.signInAs(_selectedDemoRole, identifier: _idCtrl.text),
+                            onPressed: () => c.signInWithCredentials(_idCtrl.text, _pwCtrl.text, _selectedDemoRole),
                             child: Text(s.signIn),
                           ),
                           const SizedBox(height: 12),

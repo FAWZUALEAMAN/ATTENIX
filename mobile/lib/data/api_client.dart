@@ -1,0 +1,50 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// Zero-dependency HTTP client for the ATTENIX Flask REST API.
+class AttenixApiClient {
+  final String baseUrl;
+  String? authToken;
+
+  AttenixApiClient({this.baseUrl = 'https://attenix.onrender.com/api/v1'});
+
+  Future<Map<String, dynamic>?> getJson(String path) async {
+    return _request('GET', path, null);
+  }
+
+  Future<Map<String, dynamic>?> postJson(String path, Map<String, dynamic> body) async {
+    return _request('POST', path, body);
+  }
+
+  Future<Map<String, dynamic>?> _request(
+    String method,
+    String path,
+    Map<String, dynamic>? body,
+  ) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final uri = Uri.parse('$baseUrl$path');
+      final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 12));
+      req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      if (authToken != null && authToken!.isNotEmpty) {
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $authToken');
+      }
+      if (body != null) {
+        req.write(jsonEncode(body));
+      }
+      final resp = await req.close().timeout(const Duration(seconds: 12));
+      final text = await resp.transform(utf8.decoder).join();
+      if (text.isEmpty) return {'_statusCode': resp.statusCode};
+      final decoded = jsonDecode(text);
+      if (decoded is Map<String, dynamic>) {
+        decoded['_statusCode'] = resp.statusCode;
+        return decoded;
+      }
+      return {'_statusCode': resp.statusCode, 'data': decoded};
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+}

@@ -499,6 +499,19 @@ class ProfileTab extends StatelessWidget {
                 value: c.isOffline,
                 onChanged: (_) => c.toggleOffline(),
               ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  c.apiConnected ? Icons.cloud_done_rounded : Icons.cloud_queue_rounded,
+                  color: c.apiConnected ? AttenixColors.present : AttenixColors.mutedInk,
+                ),
+                title: const Text('Server connection', style: TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text(c.apiStatusLabel),
+                trailing: TextButton(
+                  onPressed: c.isSyncing || c.isOffline ? null : () => c.refreshFromServer(),
+                  child: Text(c.isSyncing ? 'Syncing…' : 'Sync'),
+                ),
+              ),
             ],
           ),
         ),
