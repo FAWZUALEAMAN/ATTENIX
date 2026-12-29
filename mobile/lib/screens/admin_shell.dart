@@ -570,8 +570,13 @@ class _TimetableEditorTab extends StatelessWidget {
             ],
           ],
         ),
+        const SizedBox(height: 4),
+        Text(
+          'Showing only ${c.activeDepartment} (plus DA-approved departments). Other departments cannot view these students.',
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
         const SizedBox(height: 8),
-        ...c.allStudents.take(25).map((st) => Card(
+        ...c.allStudents.map((st) => Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(
                 dense: true,
@@ -738,10 +743,113 @@ class _ReviewsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final isDc = c.activeRole == UserRole.departmentCoordinator;
+    final isDa = c.activeRole == UserRole.departmentAdmin;
+    final myDept = c.activeDepartment.trim().toUpperCase();
     final pendingFaculty = c.accounts.where((a) => a.approvalStatus == 'Pending HOD Approval').toList();
+    final otherDepts = c.departments.where((d) => d.code.toUpperCase() != myDept).toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          margin: const EdgeInsets.only(bottom: 14),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.lock_outline_rounded, size: 18, color: AttenixColors.indigo),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text('Cross-department data access', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                    ),
+                    if (otherDepts.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () => _showAccessRequestSheet(context, c, otherDepts),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('Request'),
+                      ),
+                  ],
+                ),
+                Text(
+                  'Other departments cannot view $myDept students unless the $myDept DA/HOD approves a grant.',
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                if (c.accessGrants.isEmpty) ...[
+                  const SizedBox(height: 8),
+                  const Text('No cross-department access requests yet.', style: TextStyle(fontSize: 12, color: AttenixColors.mutedInk)),
+                ],
+                ...c.accessGrants.map((g) {
+                  final canApproveThis = isDa && g.targetDepartment.toUpperCase() == myDept;
+                  return Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Theme.of(context).dividerColor),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${g.requesterDepartment} → ${g.targetDepartment} · ${g.requesterName}',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                              ),
+                            ),
+                            StatusChip(
+                              label: g.status.toUpperCase(),
+                              icon: g.status == 'approved' ? Icons.check_circle_rounded : Icons.schedule_rounded,
+                              color: g.status == 'approved'
+                                  ? AttenixColors.present
+                                  : (g.status == 'pending' ? AttenixColors.late : AttenixColors.absent),
+                              outlined: g.status != 'approved',
+                            ),
+                          ],
+                        ),
+                        if (g.reason.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(g.reason, style: const TextStyle(fontSize: 12)),
+                        ],
+                        if (canApproveThis && g.status == 'pending') ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              ElevatedButton(
+                                onPressed: () => c.decideDepartmentAccess(g.id, 'approved'),
+                                style: ElevatedButton.styleFrom(minimumSize: const Size(76, 36)),
+                                child: const Text('Approve'),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton(
+                                onPressed: () => c.decideDepartmentAccess(g.id, 'rejected'),
+                                style: OutlinedButton.styleFrom(minimumSize: const Size(76, 36)),
+                                child: const Text('Reject'),
+                              ),
+                            ],
+                          ),
+                        ] else if (canApproveThis && g.status == 'approved') ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: () => c.decideDepartmentAccess(g.id, 'revoked'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(76, 36),
+                              foregroundColor: AttenixColors.absent,
+                            ),
+                            child: const Text('Revoke access'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ),
         if (pendingFaculty.isNotEmpty) ...[
           Text('Faculty proposals (DC → HOD)', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
@@ -808,6 +916,75 @@ class _ReviewsTab extends StatelessWidget {
       ],
     );
   }
+}
+
+void _showAccessRequestSheet(
+  BuildContext context,
+  AttenixController c,
+  List<DepartmentSummary> otherDepts,
+) {
+  String selectedDept = otherDepts.first.code;
+  final reasonCtrl = TextEditingController();
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Request department data access', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text(
+              'The target department DA/HOD must approve before you can view their students.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 14),
+            DropdownButtonFormField<String>(
+              initialValue: selectedDept,
+              decoration: const InputDecoration(labelText: 'Target department', border: OutlineInputBorder()),
+              items: otherDepts
+                  .map((d) => DropdownMenuItem(value: d.code, child: Text('${d.code} · ${d.name}')))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => selectedDept = v);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Reason for access',
+                hintText: 'e.g. Interdepartmental combined class or event',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            ElevatedButton(
+              onPressed: () async {
+                final err = await c.requestDepartmentAccess(selectedDept, reasonCtrl.text);
+                if (!ctx.mounted) return;
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(err ?? 'Request sent to $selectedDept DA/HOD for approval.')),
+                );
+              },
+              child: const Text('Send approval request'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _SuperAdminSystemTab extends StatelessWidget {

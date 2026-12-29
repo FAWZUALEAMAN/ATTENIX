@@ -232,3 +232,39 @@ class AuditEvent(db.Model):
     message = db.Column(db.Text, nullable=False)
     actor = db.Column(db.String(120), nullable=False, default="system")
     created_at_utc = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+class DepartmentAccessGrant(db.Model):
+    """Cross-department student/session visibility grant.
+
+    A user from another department (e.g. CS) CANNOT view a target department's
+    students, sessions, or requests (e.g. BCA) unless the target department's
+    DA/HOD (or Principal) approves a grant.
+    """
+    __tablename__ = "department_access_grants"
+
+    id = db.Column(db.Integer, primary_key=True)
+    requester_identifier = db.Column(db.String(160), nullable=False, index=True)
+    requester_name = db.Column(db.String(160), nullable=False, default="")
+    requester_department = db.Column(db.String(40), nullable=False, index=True)
+    target_department = db.Column(db.String(40), nullable=False, index=True)
+    reason = db.Column(db.Text, nullable=False, default="")
+    status = db.Column(db.String(32), nullable=False, default="pending")  # pending | approved | rejected | revoked
+    reviewed_by = db.Column(db.String(160), nullable=False, default="")
+    created_at_utc = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
+    reviewed_at_utc = db.Column(db.DateTime(timezone=True), nullable=True)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "requester_identifier": self.requester_identifier,
+            "requester_name": self.requester_name,
+            "requester_department": self.requester_department,
+            "target_department": self.target_department,
+            "reason": self.reason,
+            "status": self.status,
+            "reviewed_by": self.reviewed_by,
+            "created_at_utc": self.created_at_utc.isoformat() if self.created_at_utc else None,
+            "reviewed_at_utc": self.reviewed_at_utc.isoformat() if self.reviewed_at_utc else None,
+        }
+

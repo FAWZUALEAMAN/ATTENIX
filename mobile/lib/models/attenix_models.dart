@@ -409,3 +409,26 @@ class ManagedAccount {
     return labels.join(' + ');
   }
 }
+
+class DepartmentAccessGrantModel {
+  final int id;
+  final String requesterIdentifier;
+  final String requesterName;
+  final String requesterDepartment;
+  final String targetDepartment;
+  final String reason;
+  String status; // pending | approved | rejected | revoked
+  String reviewedBy;
+
+  DepartmentAccessGrantModel({
+    required this.id,
+    required this.requesterIdentifier,
+    required this.requesterName,
+    required this.requesterDepartment,
+    required this.targetDepartment,
+    required this.reason,
+    required this.status,
+    this.reviewedBy = '',
+  });
+}
+

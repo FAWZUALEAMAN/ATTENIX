@@ -43,6 +43,7 @@ def create_app():
         AuditEvent,
         CalendarState,
         Department,
+        DepartmentAccessGrant,
         NotificationRecord,
         SessionRecord,
         SessionRosterLink,
@@ -119,17 +120,50 @@ def create_app():
         }
         return jwt.encode(payload, app.config["SECRET_KEY"], algorithm="HS256")
 
-    def _get_auth_user() -> User | None:
+    def _get_auth_claims() -> dict | None:
         auth = request.headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
             return None
         token = auth[7:].strip()
         try:
-            data = jwt.decode(token, app.config["SECRET_KEY"], algorithms=["HS256"])
+            return jwt.decode(token, app.config["SECRET_KEY"], algorithms=["HS256"])
+        except Exception:
+            return None
+
+    def _get_auth_user() -> User | None:
+        data = _get_auth_claims()
+        if not data:
+            return None
+        try:
             uid = int(data["sub"])
             return db.session.get(User, uid)
         except Exception:
             return None
+
+    def _allowed_departments(auth_user: User | None, claims: dict | None) -> set[str] | None:
+        """Return None for unrestricted college-wide access (SA/Principal),
+        a set of uppercase department codes for department-scoped users
+        (own dept + DA-approved DepartmentAccessGrant targets),
+        or an empty set for unauthenticated callers / students."""
+        if not auth_user:
+            return set()
+        roles = set(auth_user.role_list())
+        if "superAdmin" in roles or "principal" in roles:
+            return None
+        allowed = set()
+        if auth_user.department and auth_user.department.strip():
+            allowed.add(auth_user.department.strip().upper())
+        grants = DepartmentAccessGrant.query.filter_by(
+            requester_identifier=auth_user.identifier.lower(),
+            status="approved",
+        ).all()
+        for g in grants:
+            if g.target_department:
+                allowed.add(g.target_department.strip().upper())
+        return allowed
+
+    def _is_student_token(claims: dict | None) -> bool:
+        return bool(claims and "student" in (claims.get("roles") or []) and len(claims.get("roles") or []) == 1)
 
     def _serialize_session(sess: SessionRecord) -> dict:
         links = (
@@ -409,19 +443,64 @@ def create_app():
 
     @api_bp.route("/bootstrap", methods=["GET"])
     def bootstrap():
+        from sqlalchemy import func
+        claims = _get_auth_claims()
+        auth_user = _get_auth_user()
+        allowed_depts = _allowed_departments(auth_user, claims)
+        is_student = _is_student_token(claims)
+
         cal = CalendarState.query.first()
-        sessions = SessionRecord.query.order_by(SessionRecord.period.asc()).all()
         depts = Department.query.order_by(Department.code.asc()).all()
-        reqs = AttendanceRequestRecord.query.order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
         notifs = NotificationRecord.query.order_by(NotificationRecord.created_at_utc.desc()).all()
-        audits = AuditEvent.query.order_by(AuditEvent.id.desc()).limit(30).all()
-        users = User.query.order_by(User.id.asc()).all()
-        students = Student.query.order_by(Student.reg_no.asc()).all()
+        audits = AuditEvent.query.order_by(AuditEvent.id.desc()).limit(30).all() if auth_user else []
+
+        if allowed_depts is None:
+            # College-wide authority: Super Admin & Principal
+            sessions = SessionRecord.query.order_by(SessionRecord.period.asc()).all()
+            reqs = AttendanceRequestRecord.query.order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
+            users = User.query.order_by(User.id.asc()).all()
+            students = Student.query.order_by(Student.reg_no.asc()).all()
+            grants = DepartmentAccessGrant.query.order_by(DepartmentAccessGrant.created_at_utc.desc()).all()
+        elif is_student and claims:
+            # Students ONLY see their own record — never other students
+            reg_no = str(claims.get("identifier") or "").strip().lower()
+            students = Student.query.filter(func.lower(Student.reg_no) == reg_no).all()
+            own_dept = students[0].department.upper() if students else ""
+            sessions = SessionRecord.query.filter(func.upper(SessionRecord.department) == own_dept).order_by(SessionRecord.period.asc()).all() if own_dept else []
+            reqs = AttendanceRequestRecord.query.filter(func.upper(AttendanceRequestRecord.department) == own_dept).order_by(AttendanceRequestRecord.created_at_utc.desc()).all() if own_dept else []
+            users = []
+            grants = []
+        elif allowed_depts:
+            # Department-scoped (HOD/DA, DC, Faculty): own dept + DA-approved cross-dept grants ONLY
+            sessions = SessionRecord.query.filter(func.upper(SessionRecord.department).in_(allowed_depts)).order_by(SessionRecord.period.asc()).all()
+            reqs = AttendanceRequestRecord.query.filter(func.upper(AttendanceRequestRecord.department).in_(allowed_depts)).order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
+            users = User.query.filter(func.upper(User.department).in_(allowed_depts)).order_by(User.id.asc()).all()
+            students = Student.query.filter(func.upper(Student.department).in_(allowed_depts)).order_by(Student.reg_no.asc()).all()
+            user_dept = (auth_user.department or "").strip().upper()
+            if "departmentAdmin" in auth_user.role_list() and user_dept:
+                grants = DepartmentAccessGrant.query.filter(
+                    db.or_(
+                        func.upper(DepartmentAccessGrant.target_department) == user_dept,
+                        func.lower(DepartmentAccessGrant.requester_identifier) == auth_user.identifier.lower(),
+                    )
+                ).order_by(DepartmentAccessGrant.created_at_utc.desc()).all()
+            else:
+                grants = DepartmentAccessGrant.query.filter(
+                    func.lower(DepartmentAccessGrant.requester_identifier) == auth_user.identifier.lower()
+                ).order_by(DepartmentAccessGrant.created_at_utc.desc()).all()
+        else:
+            # Unauthenticated: NEVER expose student, session, user, or request records
+            sessions = []
+            reqs = []
+            users = []
+            students = []
+            grants = []
 
         return jsonify({
             "mode": "live",
             "server_time_utc": datetime.now(timezone.utc).isoformat(),
             "last_sync_label": _format_ist_now(),
+            "allowed_departments": sorted(allowed_depts) if allowed_depts is not None else "all",
             "calendar": {
                 "college_date_label": cal.college_date_label if cal else "Tue, 29 Dec 2026",
                 "current_day_order": cal.current_day_order if cal else 4,
@@ -431,6 +510,7 @@ def create_app():
             "sessions": _serialize_all_sessions(sessions),
             "users": [u.to_dict() for u in users],
             "students": [st.to_dict() for st in students],
+            "access_grants": [g.to_dict() for g in grants],
             "requests": [
                 {
                     "id": r.id,
@@ -619,7 +699,16 @@ def create_app():
     @api_bp.route("/requests", methods=["GET", "POST"])
     def requests_route():
         if request.method == "GET":
-            reqs = AttendanceRequestRecord.query.order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
+            from sqlalchemy import func
+            claims = _get_auth_claims()
+            auth_user = _get_auth_user()
+            allowed_depts = _allowed_departments(auth_user, claims)
+            if allowed_depts is None:
+                reqs = AttendanceRequestRecord.query.order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
+            elif allowed_depts:
+                reqs = AttendanceRequestRecord.query.filter(func.upper(AttendanceRequestRecord.department).in_(allowed_depts)).order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
+            else:
+                reqs = []
             return jsonify({
                 "requests": [
                     {
@@ -800,17 +889,31 @@ def create_app():
     # ── Students / Roster CRUD & Bulk Upload ──
     @api_bp.route("/students", methods=["GET", "POST"])
     def students_route():
+        from sqlalchemy import func
         from .permissions import check_creation_permission
+        claims = _get_auth_claims()
+        auth_user = _get_auth_user()
+        allowed_depts = _allowed_departments(auth_user, claims)
         if request.method == "GET":
-            q = Student.query.order_by(Student.reg_no.asc()).all()
+            if allowed_depts is None:
+                q = Student.query.order_by(Student.reg_no.asc()).all()
+            elif _is_student_token(claims) and claims:
+                reg = str(claims.get("identifier") or "").strip().lower()
+                q = Student.query.filter(func.lower(Student.reg_no) == reg).all()
+            elif allowed_depts:
+                q = Student.query.filter(func.upper(Student.department).in_(allowed_depts)).order_by(Student.reg_no.asc()).all()
+            else:
+                return jsonify({"error": "unauthorized", "message": "Sign in to view student records."}), 401
             return jsonify({"students": [st.to_dict() for st in q]})
         data = request.get_json(silent=True) or {}
-        actor_role = str(data.get("actor_role") or "departmentCoordinator")
+        actor_role = auth_user.active_role if auth_user else str(data.get("actor_role") or "departmentCoordinator")
         if check_creation_permission("add_students", actor_role) != "allow":
             return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or DC can add students."}), 403
         reg_no = str(data.get("reg_no") or "").strip().upper()
         name = str(data.get("name") or "").strip()
-        dept = str(data.get("department") or "BCA").strip().upper()
+        dept = str(data.get("department") or (auth_user.department if auth_user else "BCA")).strip().upper()
+        if auth_user and allowed_depts is not None and dept not in allowed_depts:
+            return jsonify({"error": "cross_department_denied", "message": f"You can only add students to your own department ({auth_user.department}) unless approved by {dept} DA."}), 403
         sec = str(data.get("section") or "A").strip().upper()
         if not reg_no or not name:
             return jsonify({"error": "reg_no_and_name_required"}), 400
@@ -899,11 +1002,16 @@ def create_app():
     @api_bp.route("/students/<student_id>", methods=["PATCH", "DELETE"])
     def student_item(student_id: str):
         from .permissions import can_disable_account
+        auth_user = _get_auth_user()
+        claims = _get_auth_claims()
+        allowed_depts = _allowed_departments(auth_user, claims)
         st = db.session.get(Student, student_id)
         if not st:
             return jsonify({"error": "student_not_found"}), 404
+        if auth_user and allowed_depts is not None and (st.department or "").strip().upper() not in allowed_depts:
+            return jsonify({"error": "cross_department_denied", "message": f"Access to {st.department} student records requires {st.department} DA approval."}), 403
         if request.method == "DELETE":
-            actor_role = request.args.get("actor_role") or "departmentAdmin"
+            actor_role = auth_user.active_role if auth_user else (request.args.get("actor_role") or "departmentAdmin")
             if not can_disable_account(actor_role, "student"):
                 return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or authorised DC can remove students."}), 403
             SessionRosterLink.query.filter_by(student_id=student_id).delete()
@@ -924,9 +1032,19 @@ def create_app():
     # ── Sessions / Classes CRUD ──
     @api_bp.route("/sessions", methods=["GET", "POST"])
     def sessions_route():
+        from sqlalchemy import func
         from .permissions import check_creation_permission
         if request.method == "GET":
-            return jsonify({"sessions": _serialize_all_sessions(SessionRecord.query.order_by(SessionRecord.period.asc()).all())})
+            claims = _get_auth_claims()
+            auth_user = _get_auth_user()
+            allowed_depts = _allowed_departments(auth_user, claims)
+            if allowed_depts is None:
+                rows = SessionRecord.query.order_by(SessionRecord.period.asc()).all()
+            elif allowed_depts:
+                rows = SessionRecord.query.filter(func.upper(SessionRecord.department).in_(allowed_depts)).order_by(SessionRecord.period.asc()).all()
+            else:
+                rows = []
+            return jsonify({"sessions": _serialize_all_sessions(rows)})
         data = request.get_json(silent=True) or {}
         actor_role = str(data.get("actor_role") or "departmentAdmin")
         if check_creation_permission("create_classes_sections", actor_role) != "allow":
@@ -989,10 +1107,20 @@ def create_app():
     # ── Users / Faculty Accounts CRUD & Role Appointment ──
     @api_bp.route("/users", methods=["GET", "POST"])
     def users_route():
+        from sqlalchemy import func
         from werkzeug.security import generate_password_hash
         from .permissions import check_creation_permission
         if request.method == "GET":
-            return jsonify({"users": [u.to_dict() for u in User.query.order_by(User.id.asc()).all()]})
+            claims = _get_auth_claims()
+            auth_user = _get_auth_user()
+            allowed_depts = _allowed_departments(auth_user, claims)
+            if allowed_depts is None:
+                rows = User.query.order_by(User.id.asc()).all()
+            elif allowed_depts:
+                rows = User.query.filter(func.upper(User.department).in_(allowed_depts)).order_by(User.id.asc()).all()
+            else:
+                rows = []
+            return jsonify({"users": [u.to_dict() for u in rows]})
         data = request.get_json(silent=True) or {}
         actor_role = str(data.get("actor_role") or "principal")
         target_role = str(data.get("active_role") or "faculty")
@@ -1134,6 +1262,100 @@ def create_app():
         db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated account {u.identifier}", actor="admin"))
         db.session.commit()
         return jsonify(u.to_dict())
+
+    # ── Cross-Department Data Access Grants (requires target DA approval) ──
+    @api_bp.route("/access-grants", methods=["GET", "POST"])
+    def access_grants_route():
+        from sqlalchemy import func
+        auth_user = _get_auth_user()
+        if not auth_user:
+            return jsonify({"error": "unauthorized", "message": "Sign in required."}), 401
+        roles = set(auth_user.role_list())
+        user_dept = (auth_user.department or "").strip().upper()
+        if request.method == "GET":
+            if "superAdmin" in roles or "principal" in roles:
+                rows = DepartmentAccessGrant.query.order_by(DepartmentAccessGrant.created_at_utc.desc()).all()
+            elif "departmentAdmin" in roles and user_dept:
+                rows = DepartmentAccessGrant.query.filter(
+                    db.or_(
+                        func.upper(DepartmentAccessGrant.target_department) == user_dept,
+                        func.lower(DepartmentAccessGrant.requester_identifier) == auth_user.identifier.lower(),
+                    )
+                ).order_by(DepartmentAccessGrant.created_at_utc.desc()).all()
+            else:
+                rows = DepartmentAccessGrant.query.filter(
+                    func.lower(DepartmentAccessGrant.requester_identifier) == auth_user.identifier.lower()
+                ).order_by(DepartmentAccessGrant.created_at_utc.desc()).all()
+            return jsonify({"access_grants": [g.to_dict() for g in rows]})
+
+        data = request.get_json(silent=True) or {}
+        target_dept = str(data.get("target_department") or "").strip().upper()
+        reason = str(data.get("reason") or "").strip()
+        if not target_dept:
+            return jsonify({"error": "target_department_required"}), 400
+        if target_dept == user_dept:
+            return jsonify({"error": "same_department", "message": "You already have access to your own department."}), 400
+        if not Department.query.filter(func.upper(Department.code) == target_dept).first():
+            return jsonify({"error": "department_not_found", "message": f"Department {target_dept} does not exist."}), 404
+
+        existing = DepartmentAccessGrant.query.filter(
+            func.lower(DepartmentAccessGrant.requester_identifier) == auth_user.identifier.lower(),
+            func.upper(DepartmentAccessGrant.target_department) == target_dept,
+            DepartmentAccessGrant.status.in_(["pending", "approved"]),
+        ).first()
+        if existing:
+            return jsonify(existing.to_dict()), 200
+
+        grant = DepartmentAccessGrant(
+            requester_identifier=auth_user.identifier.lower(),
+            requester_name=auth_user.full_name,
+            requester_department=user_dept or "UNKNOWN",
+            target_department=target_dept,
+            reason=reason or "Cross-department academic requirement",
+            status="pending",
+        )
+        db.session.add(grant)
+        db.session.add(AuditEvent(
+            message=f"{_format_ist_now()} · Cross-dept access requested: {auth_user.full_name} ({user_dept}) → {target_dept} (pending {target_dept} DA approval)",
+            actor=auth_user.identifier,
+        ))
+        db.session.commit()
+        return jsonify(grant.to_dict()), 201
+
+    @api_bp.route("/access-grants/<int:grant_id>/decision", methods=["POST"])
+    def access_grant_decision(grant_id: int):
+        auth_user = _get_auth_user()
+        if not auth_user:
+            return jsonify({"error": "unauthorized", "message": "Sign in required."}), 401
+        grant = db.session.get(DepartmentAccessGrant, grant_id)
+        if not grant:
+            return jsonify({"error": "grant_not_found"}), 404
+
+        roles = set(auth_user.role_list())
+        user_dept = (auth_user.department or "").strip().upper()
+        target_dept = (grant.target_department or "").strip().upper()
+        is_target_da = ("departmentAdmin" in roles) and (user_dept == target_dept)
+        is_principal = "principal" in roles
+        if not (is_target_da or is_principal):
+            return jsonify({
+                "error": "permission_denied",
+                "message": f"Only the DA/HOD of {target_dept} (or Principal) can approve, reject, or revoke access to {target_dept} data.",
+            }), 403
+
+        data = request.get_json(silent=True) or {}
+        decision = str(data.get("status") or "").strip().lower()
+        if decision not in ("approved", "rejected", "revoked"):
+            return jsonify({"error": "invalid_status", "message": "Status must be approved, rejected, or revoked."}), 400
+
+        grant.status = decision
+        grant.reviewed_by = auth_user.full_name or auth_user.identifier
+        grant.reviewed_at_utc = datetime.now(timezone.utc)
+        db.session.add(AuditEvent(
+            message=f"{_format_ist_now()} · Cross-dept access {decision}: {grant.requester_name} ({grant.requester_department}) → {target_dept} by {grant.reviewed_by}",
+            actor=auth_user.identifier,
+        ))
+        db.session.commit()
+        return jsonify(grant.to_dict())
 
     app.register_blueprint(api_bp)
 
