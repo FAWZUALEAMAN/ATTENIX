@@ -43,11 +43,13 @@ class AttenixPermissions {
       UserRole.principal: CreationAccess.allow,
       UserRole.departmentAdmin: CreationAccess.allow,
       UserRole.departmentCoordinator: CreationAccess.allow,
+      UserRole.faculty: CreationAccess.allow,
     },
     'bulk_upload_students': {
       UserRole.principal: CreationAccess.allow,
       UserRole.departmentAdmin: CreationAccess.allow,
       UserRole.departmentCoordinator: CreationAccess.allow,
+      UserRole.faculty: CreationAccess.allow,
     },
   };
 

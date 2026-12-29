@@ -966,9 +966,10 @@ def create_app():
                 return jsonify({"error": "unauthorized", "message": "Sign in to view student records."}), 401
             return jsonify({"students": [st.to_dict() for st in q]})
         data = request.get_json(silent=True) or {}
-        actor_role = auth_user.active_role if auth_user else str(data.get("actor_role") or "departmentCoordinator")
-        if check_creation_permission("add_students", actor_role) != "allow":
-            return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or DC can add students."}), 403
+        actor_roles = auth_user.role_list() if auth_user else [str(data.get("actor_role") or "departmentCoordinator")]
+        if not any(check_creation_permission("add_students", r) == "allow" for r in actor_roles):
+            return jsonify({"error": "permission_denied", "message": "Only Principal, DA/HOD, DC, or Faculty can add students."}), 403
+        actor_role = auth_user.active_role if auth_user else actor_roles[0]
         reg_no = str(data.get("reg_no") or "").strip().upper()
         name = str(data.get("name") or "").strip()
         dept = str(data.get("department") or (auth_user.department if auth_user else "BCA")).strip().upper()
@@ -976,10 +977,14 @@ def create_app():
             return jsonify({"error": "cross_department_denied", "message": f"You can only add students to your own department ({auth_user.department}) unless approved by {dept} DA."}), 403
         sec = str(data.get("section") or "A").strip().upper()
         if not reg_no or not name:
-            return jsonify({"error": "reg_no_and_name_required"}), 400
+            return jsonify({"error": "reg_no_and_name_required", "message": "Registration No. and Name are required."}), 400
         if Student.query.filter_by(reg_no=reg_no).first():
-            return jsonify({"error": "reg_no_exists"}), 409
+            return jsonify({"error": "reg_no_exists", "message": f"Student with Registration No. {reg_no} already exists."}), 409
         sid = str(data.get("id") or f"{dept}-{sec}-{reg_no}")
+        try:
+            sem_val = int(data.get("current_semester") or 5)
+        except Exception:
+            sem_val = 5
         st = Student(
             id=sid,
             reg_no=reg_no,
@@ -994,7 +999,7 @@ def create_app():
             mobile=str(data.get("mobile") or "").strip(),
             admission_year=str(data.get("admission_year") or "2024").strip(),
             academic_year=str(data.get("academic_year") or "2026-2027").strip(),
-            current_semester=int(data.get("current_semester", 5)),
+            current_semester=sem_val,
             effective_admission_date=str(data.get("effective_admission_date") or "").strip(),
             student_status=str(data.get("student_status") or "Active").strip(),
         )
@@ -1010,11 +1015,18 @@ def create_app():
     def students_bulk():
         """Bulk import matching: S.No | Registration No. | Name | Department | Year | Section | DOB | Email | Mobile"""
         from .permissions import check_creation_permission
+        claims = _get_auth_claims()
+        auth_user = _get_auth_user()
+        allowed_depts = _allowed_departments(auth_user, claims)
         data = request.get_json(silent=True) or {}
-        actor_role = str(data.get("actor_role") or "departmentCoordinator")
-        if check_creation_permission("bulk_upload_students", actor_role) != "allow":
-            return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or DC can bulk upload students."}), 403
+        actor_roles = auth_user.role_list() if auth_user else [str(data.get("actor_role") or "departmentCoordinator")]
+        if not any(check_creation_permission("bulk_upload_students", r) == "allow" for r in actor_roles):
+            return jsonify({"error": "permission_denied", "message": "Only Principal, DA/HOD, DC, or Faculty can bulk upload students."}), 403
+        actor_role = auth_user.active_role if auth_user else actor_roles[0]
+        default_dept = (auth_user.department if auth_user and auth_user.department else "BCA").strip().upper()
         rows = data.get("rows") or []
+        if not rows:
+            return jsonify({"error": "no_rows", "message": "No valid student rows provided."}), 400
         errors: list[dict] = []
         seen_regs: set[str] = set()
         valid_students: list[Student] = []
@@ -1022,16 +1034,26 @@ def create_app():
         for idx, row in enumerate(rows, start=1):
             reg_no = str(row.get("reg_no") or "").strip().upper()
             name = str(row.get("name") or "").strip()
-            dept = str(row.get("department") or "BCA").strip().upper()
+            # Skip CSV header row if pasted
+            if reg_no in ("REGISTRATION NO.", "REG NO", "REG_NO", "REG NO."):
+                continue
+            dept = str(row.get("department") or default_dept).strip().upper()
             year = str(row.get("year") or "III").strip().upper()
             sec = str(row.get("section") or "A").strip().upper()
             if not reg_no or not name:
                 errors.append({"row": idx, "error": "Missing Registration No. or Name"})
                 continue
+            if auth_user and allowed_depts is not None and dept not in allowed_depts:
+                errors.append({"row": idx, "reg_no": reg_no, "error": f"Cannot add {dept} student (your scope: {', '.join(sorted(allowed_depts))})"})
+                continue
             if reg_no in seen_regs or Student.query.filter_by(reg_no=reg_no).first():
                 errors.append({"row": idx, "reg_no": reg_no, "error": "Duplicate Registration No."})
                 continue
             seen_regs.add(reg_no)
+            try:
+                sem_val = int(row.get("current_semester") or 5)
+            except Exception:
+                sem_val = 5
             valid_students.append(Student(
                 id=f"{dept}-{sec}-{reg_no}",
                 reg_no=reg_no,
@@ -1045,14 +1067,17 @@ def create_app():
                 mobile=str(row.get("mobile") or "").strip(),
                 admission_year=str(row.get("admission_year") or "2024").strip(),
                 academic_year=str(row.get("academic_year") or "2026-2027").strip(),
-                current_semester=int(row.get("current_semester", 5)),
+                current_semester=sem_val,
                 effective_admission_date=str(row.get("effective_admission_date") or "").strip(),
                 student_status="Active",
             ))
 
         if errors:
-            # Never commit an import with unresolved duplicate or invalid identifiers
-            return jsonify({"error": "validation_failed", "errors": errors, "imported": 0}), 400
+            first_err = errors[0].get("error", "Validation failed")
+            return jsonify({"error": "validation_failed", "message": f"Row {errors[0].get('row')}: {first_err}", "errors": errors, "imported": 0}), 400
+
+        if not valid_students:
+            return jsonify({"error": "no_valid_rows", "message": "No student rows found after skipping header."}), 400
 
         db.session.add_all(valid_students)
         db.session.add(AuditEvent(message=f"{_format_ist_now()} · Bulk enrolled {len(valid_students)} students", actor=actor_role))

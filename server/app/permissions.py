@@ -72,7 +72,7 @@ CREATION_MATRIX: dict[str, dict[str, str]] = {
         "principal": "allow",
         "departmentAdmin": "allow",
         "departmentCoordinator": "allow",
-        "faculty": "deny",
+        "faculty": "allow",
         "student": "deny",
     },
     "bulk_upload_students": {
@@ -80,7 +80,7 @@ CREATION_MATRIX: dict[str, dict[str, str]] = {
         "principal": "allow",
         "departmentAdmin": "allow",
         "departmentCoordinator": "allow",
-        "faculty": "deny",
+        "faculty": "allow",
         "student": "deny",
     },
     "assign_interdepartmental_faculty": {

@@ -344,7 +344,9 @@ void showStudentSheet(BuildContext context, AttenixController c, {StudentRosterI
   final rollCtrl = TextEditingController(text: existing?.rollNumber ?? '');
   final nameCtrl = TextEditingController(text: existing?.name ?? '');
   final tamilCtrl = TextEditingController(text: existing?.tamilName ?? '');
-  final deptCtrl = TextEditingController(text: existing?.department ?? 'BCA');
+  final deptCtrl = TextEditingController(
+    text: existing?.department ?? (c.activeDepartment.isNotEmpty && c.activeDepartment != 'All Departments' ? c.activeDepartment : (c.departments.isNotEmpty ? c.departments.first.code : 'BCA')),
+  );
   final yearCtrl = TextEditingController(text: existing?.year ?? 'III');
   final secCtrl = TextEditingController(text: existing?.section ?? 'A');
   final dobCtrl = TextEditingController(text: existing?.dob ?? '20-02-2007');
@@ -486,15 +488,21 @@ void showStudentSheet(BuildContext context, AttenixController c, {StudentRosterI
 }
 
 void showBulkStudentUploadSheet(BuildContext context, AttenixController c) {
-  final pasteCtrl = TextEditingController(
-    text: '1,24010,Karthik Raja,BCA,III,A,12-03-2007,,\n2,24011,Priya Dharshini,BCA,III,B,28-07-2007,,',
-  );
+  final defaultDept = c.activeDepartment.isNotEmpty && c.activeDepartment != 'All Departments'
+      ? c.activeDepartment
+      : (c.departments.isNotEmpty ? c.departments.first.code : 'BCA');
+  final pasteCtrl = TextEditingController();
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        4,
+        20,
+        MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -509,8 +517,9 @@ void showBulkStudentUploadSheet(BuildContext context, AttenixController c) {
           TextField(
             controller: pasteCtrl,
             maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'Paste CSV rows from Excel',
+            decoration: InputDecoration(
+              labelText: 'Paste CSV or Excel rows',
+              hintText: '1,24001,Student Name,$defaultDept,III,A,20-02-2007,,',
               alignLabelWithHint: true,
             ),
           ),
@@ -519,16 +528,20 @@ void showBulkStudentUploadSheet(BuildContext context, AttenixController c) {
             icon: const Icon(Icons.upload_file_outlined),
             label: const Text('Validate & import'),
             onPressed: () {
-              final lines = pasteCtrl.text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+              final lines = pasteCtrl.text.split(RegExp(r'\r?\n')).map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
               final parsed = <StudentRosterItem>[];
               for (final line in lines) {
-                final parts = line.split(',').map((p) => p.trim()).toList();
-                if (parts.length < 6) continue;
-                final reg = parts[1].toUpperCase();
-                final name = parts[2];
-                final dept = parts[3].toUpperCase();
-                final year = parts[4].toUpperCase();
-                final sec = parts[5].toUpperCase();
+                final parts = line.split(RegExp(r'[,\t]')).map((p) => p.trim()).toList();
+                if (parts.length < 5) continue;
+                final isSerial = RegExp(r'^\d+$').hasMatch(parts[0]) || RegExp(r'^s\.?no', caseSensitive: false).hasMatch(parts[0]);
+                final off = isSerial ? 1 : 0;
+                if (parts.length < off + 5) continue;
+                final reg = parts[off].toUpperCase();
+                final name = parts[off + 1];
+                if (reg.isEmpty || name.isEmpty || reg.startsWith('REG')) continue;
+                final dept = (parts[off + 2].isEmpty ? defaultDept : parts[off + 2]).toUpperCase();
+                final year = (parts[off + 3].isEmpty ? 'III' : parts[off + 3]).toUpperCase();
+                final sec = (parts[off + 4].isEmpty ? 'A' : parts[off + 4]).toUpperCase();
                 parsed.add(StudentRosterItem(
                   id: '$dept-$sec-$reg',
                   regNo: reg,
@@ -537,10 +550,16 @@ void showBulkStudentUploadSheet(BuildContext context, AttenixController c) {
                   department: dept,
                   year: year,
                   section: sec,
-                  dob: parts.length > 6 ? parts[6] : '',
-                  email: parts.length > 7 ? parts[7] : '',
-                  mobile: parts.length > 8 ? parts[8] : '',
+                  dob: parts.length > off + 5 ? parts[off + 5] : '',
+                  email: parts.length > off + 6 ? parts[off + 6] : '',
+                  mobile: parts.length > off + 7 ? parts[off + 7] : '',
                 ));
+              }
+              if (parsed.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('No valid student rows found. Use comma-separated columns.')),
+                );
+                return;
               }
               final msg = c.bulkImportStudents(parsed);
               Navigator.pop(ctx);

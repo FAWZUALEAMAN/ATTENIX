@@ -368,6 +368,26 @@ class _FacultyReportsTabState extends State<_FacultyReportsTab> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Row(
+          children: [
+            Text('Students (${widget.controller.allStudents.length})', style: Theme.of(context).textTheme.titleMedium),
+            const Spacer(),
+            OutlinedButton.icon(
+              onPressed: () => showBulkStudentUploadSheet(context, widget.controller),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 36), padding: const EdgeInsets.symmetric(horizontal: 10)),
+              icon: const Icon(Icons.upload_file_outlined, size: 16),
+              label: const Text('Bulk'),
+            ),
+            const SizedBox(width: 6),
+            ElevatedButton.icon(
+              onPressed: () => showStudentSheet(context, widget.controller),
+              style: ElevatedButton.styleFrom(minimumSize: const Size(48, 36), padding: const EdgeInsets.symmetric(horizontal: 10)),
+              icon: const Icon(Icons.person_add_outlined, size: 16),
+              label: const Text('Add'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         Text('Register preview & export', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 6),
         Text('Monthly reports default to First period only. Unmarked conducted periods show P* reference.', style: Theme.of(context).textTheme.bodyMedium),
