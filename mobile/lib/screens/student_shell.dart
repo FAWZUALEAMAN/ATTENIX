@@ -366,7 +366,7 @@ class _StudentRequestsTab extends StatelessWidget {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24),
         child: StatefulBuilder(
           builder: (ctx, setStateSheet) => Column(
             mainAxisSize: MainAxisSize.min,
@@ -472,7 +472,7 @@ class _StudentRequestsTab extends StatelessWidget {
                                   isScrollControlled: true,
                                   showDragHandle: true,
                                   builder: (ctx) => Padding(
-                                    padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+                                    padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24),
                                     child: StatefulBuilder(
                                       builder: (ctx, setS) => Column(
                                         mainAxisSize: MainAxisSize.min,

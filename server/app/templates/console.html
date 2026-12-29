@@ -730,7 +730,7 @@
           <td>${esc(s.year)}</td>
           <td>${esc(s.section)}</td>
           <td>${esc(s.dob || '—')}</td>
-          <td>${(isPrin || ((isDa || isDc) && s.department.toUpperCase() === myDept)) ? `<button class="btn danger sm" data-del-student="${esc(s.id)}">Remove</button>` : '<span class="pill info">Read-only</span>'}</td>
+          <td>${(isPrin || ((isDa || isDc || isFac) && s.department.toUpperCase() === myDept)) ? `<div class="btn-row"><button class="btn alt sm" data-edit-student="${esc(s.id)}">Edit</button>${(isPrin || isDa || isDc) ? `<button class="btn danger sm" data-del-student="${esc(s.id)}">Remove</button>` : ''}</div>` : '<span class="pill info">Read-only</span>'}</td>
         </tr>`).join('')}</tbody></table></div>`;
       }
 
@@ -747,7 +747,7 @@
           <td>${esc(s.department)}</td>
           <td>${esc(s.faculty_name)}</td>
           <td>${esc(s.room)}</td>
-          <td>${(isPrin || isDa || isDc) ? `<button class="btn danger sm" data-del-session="${esc(s.id)}">Delete</button>` : '—'}</td>
+          <td>${(isPrin || isDa || isDc) ? `<div class="btn-row"><button class="btn alt sm" data-edit-session="${esc(s.id)}">Edit</button><button class="btn danger sm" data-del-session="${esc(s.id)}">Delete</button></div>` : '—'}</td>
         </tr>`).join('')}</tbody></table></div>`;
       }
 
@@ -821,10 +821,18 @@
         try { await apiFetch(`/users/${uid}/revoke-role`, { method: 'POST', body: JSON.stringify({ role, actor_role: state.user.active_role }) }); toast('Role removed; faculty account retained.'); loadBootstrap(); }
         catch (err) { toast(err.message, 'err'); }
       });
+      document.querySelectorAll('[data-edit-student]').forEach((b) => b.onclick = () => {
+        const st = state.data.students.find((x) => String(x.id) === b.dataset.editStudent);
+        if (st) openStudentModal(st);
+      });
       document.querySelectorAll('[data-del-student]').forEach((b) => b.onclick = async () => {
         if (!confirm('Remove this student record?')) return;
         try { await apiFetch(`/students/${encodeURIComponent(b.dataset.delStudent)}`, { method: 'DELETE' }); toast('Student removed.'); loadBootstrap(); }
         catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-edit-session]').forEach((b) => b.onclick = () => {
+        const sess = state.data.sessions.find((x) => String(x.id) === b.dataset.editSession);
+        if (sess) openSessionModal(sess);
       });
       document.querySelectorAll('[data-del-session]').forEach((b) => b.onclick = async () => {
         if (!confirm('Delete this class/session?')) return;
@@ -914,33 +922,40 @@
       });
     }
 
-    function openStudentModal() {
+    function openStudentModal(existing = null) {
       const myDept = String(state.user.department || '').trim().toUpperCase();
       const allDepts = (state.data?.departments || []);
       const allowedList = roleHas('principal')
-        ? (allDepts.length ? allDepts.map((x) => x.code) : [myDept || 'BCA'])
-        : [myDept || (allDepts[0]?.code || 'BCA')];
-      const deptOpts = allowedList.map((code) => `<option value="${esc(code)}" ${code.toUpperCase()===myDept?'selected':''}>${esc(code)}</option>`).join('');
-      openModal('Add Student', `
+        ? (allDepts.length ? allDepts.map((x) => x.code) : [existing?.department || myDept || 'BCA'])
+        : [existing?.department || myDept || (allDepts[0]?.code || 'BCA')];
+      const selDept = (existing?.department || myDept).toUpperCase();
+      const deptOpts = allowedList.map((code) => `<option value="${esc(code)}" ${code.toUpperCase()===selDept?'selected':''}>${esc(code)}</option>`).join('');
+      const selYear = (existing?.year || 'III').toUpperCase();
+      openModal(existing ? `Edit Student · ${existing.reg_no}` : 'Add Student', `
         <div class="form-grid">
-          <div class="field"><label>Registration No.</label><input name="reg_no" required placeholder="e.g. 24001"></div>
-          <div class="field"><label>Date of Birth (DD-MM-YYYY)</label><input name="dob" required placeholder="20-02-2007"></div>
+          <div class="field"><label>Registration No.</label><input name="reg_no" value="${esc(existing?.reg_no || '')}" required placeholder="e.g. 24001"></div>
+          <div class="field"><label>Date of Birth (DD-MM-YYYY)</label><input name="dob" value="${esc(existing?.dob || '')}" required placeholder="20-02-2007"></div>
         </div>
-        <div class="field"><label>Full Name</label><input name="name" required></div>
+        <div class="field"><label>Full Name</label><input name="name" value="${esc(existing?.name || '')}" required></div>
         <div class="form-grid">
           <div class="field"><label>Department</label><select name="department">${deptOpts}</select></div>
-          <div class="field"><label>Year</label><select name="year"><option>I</option><option>II</option><option selected>III</option><option>IV</option></select></div>
-          <div class="field"><label>Class / Section</label><input name="section" value="A" required></div>
+          <div class="field"><label>Year</label><select name="year">${['I','II','III','IV'].map((y)=>`<option ${y===selYear?'selected':''}>${y}</option>`).join('')}</select></div>
+          <div class="field"><label>Class / Section</label><input name="section" value="${esc(existing?.section || 'A')}" required></div>
         </div>
         <div class="form-grid">
-          <div class="field"><label>Email</label><input name="email" type="email"></div>
-          <div class="field"><label>Mobile</label><input name="mobile"></div>
+          <div class="field"><label>Email</label><input name="email" type="email" value="${esc(existing?.email || '')}"></div>
+          <div class="field"><label>Mobile</label><input name="mobile" value="${esc(existing?.mobile || '')}"></div>
         </div>
-      `, 'Add Student', async (fd) => {
+      `, existing ? 'Save Changes' : 'Add Student', async (fd) => {
         const body = Object.fromEntries(fd.entries());
         body.actor_role = state.user.active_role;
-        await apiFetch('/students', { method: 'POST', body: JSON.stringify(body) });
-        toast('Student added.');
+        if (existing) {
+          await apiFetch(`/students/${encodeURIComponent(existing.id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+          toast('Student updated.');
+        } else {
+          await apiFetch('/students', { method: 'POST', body: JSON.stringify(body) });
+          toast('Student added.');
+        }
         loadBootstrap();
       });
     }
@@ -985,25 +1000,31 @@
       });
     }
 
-    function openSessionModal() {
-      const deptOpts = (state.data?.departments || []).map((x) => `<option value="${esc(x.code)}">${esc(x.code)}</option>`).join('') || `<option value="${esc(state.user.department || 'BCA')}">${esc(state.user.department || 'BCA')}</option>`;
-      openModal('Add Class / Session', `
+    function openSessionModal(existing = null) {
+      const selDept = (existing?.department || state.user.department || 'BCA').toUpperCase();
+      const deptOpts = (state.data?.departments || []).map((x) => `<option value="${esc(x.code)}" ${x.code.toUpperCase()===selDept?'selected':''}>${esc(x.code)}</option>`).join('') || `<option value="${esc(selDept)}">${esc(selDept)}</option>`;
+      openModal(existing ? `Edit Class · P${existing.period}` : 'Add Class / Session', `
         <div class="form-grid">
-          <div class="field"><label>Period (1–5)</label><input name="period" type="number" min="1" max="5" value="1" required></div>
+          <div class="field"><label>Period (1–5)</label><input name="period" type="number" min="1" max="5" value="${esc(existing?.period || 1)}" required></div>
           <div class="field"><label>Department</label><select name="department">${deptOpts}</select></div>
         </div>
-        <div class="field"><label>Class Title</label><input name="class_title" required placeholder="e.g. III BCA A"></div>
-        <div class="field"><label>Subject</label><input name="subject" required placeholder="e.g. Data Structures"></div>
+        <div class="field"><label>Class Title</label><input name="class_title" value="${esc(existing?.class_title || '')}" required placeholder="e.g. III BCA A"></div>
+        <div class="field"><label>Subject</label><input name="subject" value="${esc(existing?.subject || '')}" required placeholder="e.g. Data Structures"></div>
         <div class="form-grid">
-          <div class="field"><label>Faculty Name</label><input name="faculty_name" value="${esc(state.user.full_name || '')}"></div>
-          <div class="field"><label>Room</label><input name="room" value="Room 101"></div>
+          <div class="field"><label>Faculty Name</label><input name="faculty_name" value="${esc(existing?.faculty_name || state.user.full_name || '')}"></div>
+          <div class="field"><label>Room</label><input name="room" value="${esc(existing?.room || 'Room 101')}"></div>
         </div>
-      `, 'Create Class', async (fd) => {
+      `, existing ? 'Save Changes' : 'Create Class', async (fd) => {
         const body = Object.fromEntries(fd.entries());
         body.period = Number(body.period || 1);
         body.actor_role = state.user.active_role;
-        await apiFetch('/sessions', { method: 'POST', body: JSON.stringify(body) });
-        toast('Class / session created.');
+        if (existing) {
+          await apiFetch(`/sessions/${encodeURIComponent(existing.id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+          toast('Class / session updated.');
+        } else {
+          await apiFetch('/sessions', { method: 'POST', body: JSON.stringify(body) });
+          toast('Class / session created.');
+        }
         loadBootstrap();
       });
     }
@@ -1059,9 +1080,9 @@
     // Top-level listeners
     $('addDeptBtn').addEventListener('click', () => openDeptModal());
     $('addAccountBtn').addEventListener('click', () => openAccountModal());
-    $('addStudentBtn').addEventListener('click', openStudentModal);
+    $('addStudentBtn').addEventListener('click', () => openStudentModal());
     $('bulkStudentBtn').addEventListener('click', openBulkStudentModal);
-    $('addSessionBtn').addEventListener('click', openSessionModal);
+    $('addSessionBtn').addEventListener('click', () => openSessionModal());
     $('reqAccessBtn').addEventListener('click', openRequestAccessModal);
     $('refreshBtn').addEventListener('click', loadBootstrap);
 
