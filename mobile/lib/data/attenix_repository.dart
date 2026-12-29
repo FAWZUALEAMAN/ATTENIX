@@ -816,6 +816,24 @@ class AttenixController extends ChangeNotifier {
     }
   }
 
+  void enableAccount(ManagedAccount acc) {
+    acc.isActive = true;
+    auditEvents.insert(0, 'Enabled account ${acc.fullName} (${acc.activeRole}) by ${activeRole.shortCode}');
+    notifyListeners();
+    if (!isOffline) {
+      api.patchJson('/users/${acc.id}', {'is_active': true});
+    }
+  }
+
+  void deleteAccountPermanently(ManagedAccount acc) {
+    accounts.removeWhere((x) => x.id == acc.id);
+    auditEvents.insert(0, 'Deleted account ${acc.fullName} (${acc.identifier}) by ${activeRole.shortCode}');
+    notifyListeners();
+    if (!isOffline) {
+      api.deleteJson('/users/${acc.id}?actor_role=${activeRole.name}&hard=true');
+    }
+  }
+
   // ── Students CRUD & Bulk Upload ──
   void addStudent(StudentRosterItem st) {
     allStudents.insert(0, st);

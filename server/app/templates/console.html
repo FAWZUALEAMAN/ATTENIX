@@ -700,11 +700,14 @@
           <td>${esc(x.dob || '—')}</td>
           <td><span class="pill ${x.is_active ? 'ok' : 'err'}">${x.is_active ? 'Active' : 'Disabled'}</span></td>
           <td>${x.active_role !== 'superAdmin' && (isSa || isPrin || isDa) ? `<div class="btn-row">
+            <button class="btn alt sm" data-edit-user="${x.id}">Edit</button>
             ${(isSa || isPrin) && !(x.roles || []).includes('departmentAdmin') ? `<button class="btn alt sm" data-appoint="${x.id}:departmentAdmin">Make HOD</button>` : ''}
             ${(isSa || isPrin || isDa) && !(x.roles || []).includes('departmentCoordinator') ? `<button class="btn alt sm" data-appoint="${x.id}:departmentCoordinator">Make DC</button>` : ''}
             ${(isSa || isPrin) && (x.roles || []).includes('departmentAdmin') ? `<button class="btn danger sm" data-revoke="${x.id}:departmentAdmin">Remove DA</button>` : ''}
             ${(isSa || isPrin || isDa) && (x.roles || []).includes('departmentCoordinator') ? `<button class="btn danger sm" data-revoke="${x.id}:departmentCoordinator">Remove DC</button>` : ''}
-          </div>` : '—'}</td>
+            <button class="btn ${x.is_active ? 'alt' : 'mint'} sm" data-toggle-user="${x.id}:${x.is_active ? 0 : 1}">${x.is_active ? 'Disable' : 'Enable'}</button>
+            ${isSa ? `<button class="btn danger sm" data-del-user="${x.id}">Delete</button>` : ''}
+          </div>` : (isSa && x.active_role === 'superAdmin' ? `<button class="btn alt sm" data-edit-user="${x.id}">Edit</button>` : '—')}</td>
         </tr>`).join('')}</tbody></table></div>`;
       }
 
@@ -781,6 +784,27 @@
         try { await apiFetch(`/departments/${encodeURIComponent(b.dataset.delDept)}`, { method: 'DELETE' }); toast('Department deleted.'); loadBootstrap(); }
         catch (err) { toast(err.message, 'err'); }
       });
+      document.querySelectorAll('[data-edit-user]').forEach((b) => b.onclick = () => {
+        const acct = state.data.users.find((x) => String(x.id) === b.dataset.editUser);
+        if (acct) openAccountModal(acct);
+      });
+      document.querySelectorAll('[data-toggle-user]').forEach((b) => b.onclick = async () => {
+        const [uid, activeFlag] = b.dataset.toggleUser.split(':');
+        const isActive = activeFlag === '1';
+        try {
+          await apiFetch(`/users/${uid}`, { method: 'PATCH', body: JSON.stringify({ is_active: isActive }) });
+          toast(isActive ? 'Account enabled.' : 'Account disabled.');
+          loadBootstrap();
+        } catch (err) { toast(err.message, 'err'); }
+      });
+      document.querySelectorAll('[data-del-user]').forEach((b) => b.onclick = async () => {
+        if (!confirm('Permanently delete this account? This cannot be undone.')) return;
+        try {
+          await apiFetch(`/users/${b.dataset.delUser}?hard=true`, { method: 'DELETE' });
+          toast('Account deleted permanently.');
+          loadBootstrap();
+        } catch (err) { toast(err.message, 'err'); }
+      });
       document.querySelectorAll('[data-appoint]').forEach((b) => b.onclick = async () => {
         const [uid, target_role] = b.dataset.appoint.split(':');
         try { await apiFetch('/users/appoint', { method: 'POST', body: JSON.stringify({ user_id: Number(uid), target_role, actor_role: state.user.active_role }) }); toast('Role appointed.'); loadBootstrap(); }
@@ -842,30 +866,44 @@
       });
     }
 
-    function openAccountModal() {
-      const deptOpts = (state.data?.departments || []).map((x) => `<option value="${esc(x.code)}">${esc(x.code)} · ${esc(x.name)}</option>`).join('') || '<option value="BCA">BCA</option>';
+    function openAccountModal(existing = null) {
+      const deptOpts = (state.data?.departments || []).map((x) => `<option value="${esc(x.code)}" ${existing && existing.department===x.code?'selected':''}>${esc(x.code)} · ${esc(x.name)}</option>`).join('') || `<option value="${esc(existing?.department || 'BCA')}">${esc(existing?.department || 'BCA')}</option>`;
       const roleOpts = roleHas('superAdmin')
-        ? '<option value="faculty">Faculty</option><option value="principal">Principal</option>'
-        : '<option value="faculty">Faculty</option>';
-      openModal('Add Account', `
+        ? `<option value="faculty" ${existing?.active_role==='faculty'?'selected':''}>Faculty</option><option value="principal" ${existing?.active_role==='principal'?'selected':''}>Principal</option>`
+        : `<option value="faculty" selected>Faculty</option>`;
+      const isEditingSa = existing && existing.active_role === 'superAdmin';
+      openModal(existing ? `Edit Account · ${existing.full_name}` : 'Add Account', `
         <div class="form-grid">
-          <div class="field"><label>Employee / Faculty ID</label><input name="employee_id" placeholder="e.g. FAC001" required></div>
-          <div class="field"><label>Role</label><select name="active_role">${roleOpts}</select></div>
+          <div class="field"><label>Employee / Faculty ID</label><input name="employee_id" value="${esc(existing?.employee_id || '')}" placeholder="e.g. FAC001" required></div>
+          ${isEditingSa ? '' : `<div class="field"><label>Role</label><select name="active_role">${roleOpts}</select></div>`}
         </div>
-        <div class="field"><label>Full Name</label><input name="full_name" required></div>
+        <div class="field"><label>Full Name</label><input name="full_name" value="${esc(existing?.full_name || '')}" required></div>
         <div class="form-grid">
-          <div class="field"><label>Email / Login ID</label><input name="identifier" type="email" required></div>
-          <div class="field"><label>Date of Birth (DD-MM-YYYY)</label><input name="dob" placeholder="15-04-1990" required></div>
+          <div class="field"><label>Email / Login ID</label><input name="identifier" value="${esc(existing?.identifier || '')}" ${isEditingSa ? 'readonly' : 'required'}></div>
+          ${isEditingSa ? '' : `<div class="field"><label>Date of Birth (DD-MM-YYYY)</label><input name="dob" value="${esc(existing?.dob || '')}" placeholder="15-04-1990" required></div>`}
         </div>
         <div class="form-grid">
           <div class="field"><label>Department</label><select name="department">${deptOpts}</select></div>
-          <div class="field"><label>Designation</label><input name="designation" value="Assistant Professor"></div>
+          <div class="field"><label>Designation</label><input name="designation" value="${esc(existing?.designation || 'Assistant Professor')}"></div>
         </div>
-      `, 'Create Account', async (fd) => {
+        <div class="form-grid">
+          <div class="field"><label>Mobile Number</label><input name="mobile_number" value="${esc(existing?.mobile_number || '')}"></div>
+          <div class="field"><label>Employment Status</label><select name="employment_status">
+            <option ${existing?.employment_status==='Permanent'?'selected':''}>Permanent</option>
+            <option ${existing?.employment_status==='Temporary'?'selected':''}>Temporary</option>
+            <option ${existing?.employment_status==='Guest'?'selected':''}>Guest</option>
+          </select></div>
+        </div>
+      `, existing ? 'Save Changes' : 'Create Account', async (fd) => {
         const body = Object.fromEntries(fd.entries());
         body.actor_role = state.user.active_role;
-        await apiFetch('/users', { method: 'POST', body: JSON.stringify(body) });
-        toast('Account created with DOB password (DDMMYYYY).');
+        if (existing) {
+          await apiFetch(`/users/${existing.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+          toast('Account updated.');
+        } else {
+          await apiFetch('/users', { method: 'POST', body: JSON.stringify(body) });
+          toast('Account created with DOB password (DDMMYYYY).');
+        }
         loadBootstrap();
       });
     }
@@ -969,7 +1007,7 @@
 
     // Top-level listeners
     $('addDeptBtn').addEventListener('click', () => openDeptModal());
-    $('addAccountBtn').addEventListener('click', openAccountModal);
+    $('addAccountBtn').addEventListener('click', () => openAccountModal());
     $('addStudentBtn').addEventListener('click', openStudentModal);
     $('addSessionBtn').addEventListener('click', openSessionModal);
     $('reqAccessBtn').addEventListener('click', openRequestAccessModal);

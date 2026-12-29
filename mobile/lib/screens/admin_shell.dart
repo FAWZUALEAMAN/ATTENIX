@@ -722,6 +722,21 @@ class _AccountsTab extends StatelessWidget {
                             if (ok) c.disableAccount(a);
                           },
                           child: const Text('Disable'),
+                        )
+                      else if (canDisable && !a.isActive)
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: AttenixColors.present),
+                          onPressed: () => c.enableAccount(a),
+                          child: const Text('Enable'),
+                        ),
+                      if (isSa && !a.roles.contains('superAdmin'))
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: AttenixColors.absent),
+                          onPressed: () async {
+                            final ok = await confirmDelete(context, 'Delete account?', 'Permanently delete ${a.fullName} (${a.identifier})? This cannot be undone.');
+                            if (ok) c.deleteAccountPermanently(a);
+                          },
+                          child: const Text('Delete'),
                         ),
                     ],
                   ),

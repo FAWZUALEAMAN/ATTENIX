@@ -1293,11 +1293,23 @@ def create_app():
     @api_bp.route("/users/<int:user_id>", methods=["PATCH", "DELETE"])
     def user_item(user_id: int):
         from .permissions import can_disable_account
+        auth_user = _get_auth_user()
         u = db.session.get(User, user_id)
         if not u:
             return jsonify({"error": "user_not_found"}), 404
         if request.method == "DELETE":
-            actor_role = request.args.get("actor_role") or "superAdmin"
+            actor_role = auth_user.active_role if auth_user else (request.args.get("actor_role") or "superAdmin")
+            hard = str(request.args.get("hard") or "").lower() in ("1", "true", "yes")
+            if hard:
+                if "superAdmin" not in (auth_user.role_list() if auth_user else [actor_role]):
+                    return jsonify({"error": "permission_denied", "message": "Only Super Admin can permanently delete accounts."}), 403
+                if "superAdmin" in u.role_list():
+                    return jsonify({"error": "cannot_delete_super_admin", "message": "Super Admin account cannot be deleted."}), 400
+                ident = u.identifier
+                db.session.delete(u)
+                db.session.add(AuditEvent(message=f"{_format_ist_now()} · Deleted account {ident}", actor=actor_role))
+                db.session.commit()
+                return jsonify({"deleted": user_id, "identifier": ident})
             if not can_disable_account(actor_role, u.active_role):
                 return jsonify({"error": "permission_denied", "message": f"{actor_role} cannot disable {u.active_role} accounts."}), 403
             u.is_active = False
@@ -1305,6 +1317,12 @@ def create_app():
             db.session.commit()
             return jsonify({"deactivated": user_id, "is_active": False})
         data = request.get_json(silent=True) or {}
+        if "identifier" in data:
+            new_ident = str(data["identifier"]).strip().lower()
+            if new_ident and new_ident != u.identifier:
+                if User.query.filter_by(identifier=new_ident).first():
+                    return jsonify({"error": "identifier_exists", "message": "Another account already uses that email/login ID."}), 409
+                u.identifier = new_ident
         for field in ("full_name", "tamil_name", "employee_id", "designation", "mobile_number", "dob", "date_of_joining", "employment_status", "approval_status", "department"):
             if field in data:
                 setattr(u, field, str(data[field]).strip())
@@ -1319,7 +1337,7 @@ def create_app():
                 u.roles = f"{u.roles},{u.active_role}".strip(",")
         if "is_active" in data:
             u.is_active = bool(data["is_active"])
-        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated account {u.identifier}", actor="admin"))
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated account {u.identifier}", actor=(auth_user.identifier if auth_user else "admin")))
         db.session.commit()
         return jsonify(u.to_dict())
 
