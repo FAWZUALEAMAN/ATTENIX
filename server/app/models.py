@@ -28,7 +28,7 @@ class User(db.Model):
     password_hash = db.Column(db.String(256), nullable=False)
     roles = db.Column(db.String(256), nullable=False, default="faculty")  # comma-separated
     active_role = db.Column(db.String(48), nullable=False, default="faculty")
-    department = db.Column(db.String(80), nullable=False, default="BCA")
+    department = db.Column(db.String(80), nullable=False, default="")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     must_change_password = db.Column(db.Boolean, nullable=False, default=False)
     created_at_utc = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)

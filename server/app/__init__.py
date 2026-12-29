@@ -796,7 +796,7 @@ def create_app():
             date_label=date_label,
             period_label=str(data.get("period_label") or "Period I"),
             applicant_name=str(data.get("applicant_name") or "Student"),
-            department=str(data.get("department") or "BCA"),
+            department=str(data.get("department") or ""),
             reason=str(data.get("reason") or "Submitted via ATTENIX app"),
             has_attachment=bool(data.get("has_attachment", False)),
             status="Pending DC",
@@ -972,7 +972,7 @@ def create_app():
         actor_role = auth_user.active_role if auth_user else actor_roles[0]
         reg_no = str(data.get("reg_no") or "").strip().upper()
         name = str(data.get("name") or "").strip()
-        dept = str(data.get("department") or (auth_user.department if auth_user else "BCA")).strip().upper()
+        dept = str(data.get("department") or (auth_user.department if auth_user else "")).strip().upper()
         if auth_user and allowed_depts is not None and dept not in allowed_depts:
             return jsonify({"error": "cross_department_denied", "message": f"You can only add students to your own department ({auth_user.department}) unless approved by {dept} DA."}), 403
         sec = str(data.get("section") or "A").strip().upper()
@@ -1023,7 +1023,7 @@ def create_app():
         if not any(check_creation_permission("bulk_upload_students", r) == "allow" for r in actor_roles):
             return jsonify({"error": "permission_denied", "message": "Only Principal, DA/HOD, DC, or Faculty can bulk upload students."}), 403
         actor_role = auth_user.active_role if auth_user else actor_roles[0]
-        default_dept = (auth_user.department if auth_user and auth_user.department else "BCA").strip().upper()
+        default_dept = (auth_user.department if auth_user and auth_user.department else "").strip().upper()
         rows = data.get("rows") or []
         if not rows:
             return jsonify({"error": "no_rows", "message": "No valid student rows provided."}), 400
@@ -1149,7 +1149,7 @@ def create_app():
             subject=subject,
             faculty_name=str(data.get("faculty_name") or "Assigned Faculty"),
             room=str(data.get("room") or "Room 101"),
-            department=str(data.get("department") or "BCA"),
+            department=str(data.get("department") or ""),
             sections_csv=",".join(data.get("sections", ["A"])) if isinstance(data.get("sections"), list) else str(data.get("sections_csv") or "A"),
             is_combined=bool(data.get("is_combined", False)),
             is_substitute=bool(data.get("is_substitute", False)),
@@ -1247,7 +1247,7 @@ def create_app():
             password_hash=pw_hash,
             roles=target_role,
             active_role=target_role,
-            department=str(data.get("department") or "BCA"),
+            department=str(data.get("department") or ""),
             is_active=approval_status == "Approved",
         )
         db.session.add(u)
