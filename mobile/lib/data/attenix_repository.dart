@@ -353,6 +353,8 @@ class AttenixController extends ChangeNotifier {
             requesterName: '${m['requester_name'] ?? ''}',
             requesterDepartment: '${m['requester_department'] ?? ''}',
             targetDepartment: '${m['target_department'] ?? ''}',
+            allowedYears: ((m['allowed_years'] as List<dynamic>?) ?? const []).map((y) => '$y').toList(),
+            allowedSections: ((m['allowed_sections'] as List<dynamic>?) ?? const []).map((s) => '$s').toList(),
             reason: '${m['reason'] ?? ''}',
             status: '${m['status'] ?? 'pending'}',
             reviewedBy: '${m['reviewed_by'] ?? ''}',
@@ -969,10 +971,17 @@ class AttenixController extends ChangeNotifier {
     return true;
   }
 
-  Future<String?> requestDepartmentAccess(String targetDepartment, String reason) async {
+  Future<String?> requestDepartmentAccess(
+    String targetDepartment,
+    String reason, {
+    List<String> allowedYears = const [],
+    List<String> allowedSections = const [],
+  }) async {
     final res = await api.postJson('/access-grants', {
       'target_department': targetDepartment.trim().toUpperCase(),
       'reason': reason.trim(),
+      'allowed_years': allowedYears,
+      'allowed_sections': allowedSections,
     });
     if (res == null) return 'Server unreachable.';
     if (res['_statusCode'] != 200 && res['_statusCode'] != 201) {
@@ -982,10 +991,16 @@ class AttenixController extends ChangeNotifier {
     return null;
   }
 
-  Future<String?> decideDepartmentAccess(int grantId, String status) async {
-    final res = await api.postJson('/access-grants/$grantId/decision', {
-      'status': status,
-    });
+  Future<String?> decideDepartmentAccess(
+    int grantId,
+    String status, {
+    List<String>? allowedYears,
+    List<String>? allowedSections,
+  }) async {
+    final body = <String, dynamic>{'status': status};
+    if (allowedYears != null) body['allowed_years'] = allowedYears;
+    if (allowedSections != null) body['allowed_sections'] = allowedSections;
+    final res = await api.postJson('/access-grants/$grantId/decision', body);
     if (res == null) return 'Server unreachable.';
     if (res['_statusCode'] != 200) {
       return (res['message'] as String?) ?? 'Could not update access grant.';

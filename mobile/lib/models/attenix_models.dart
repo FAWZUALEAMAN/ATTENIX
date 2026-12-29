@@ -416,6 +416,8 @@ class DepartmentAccessGrantModel {
   final String requesterName;
   final String requesterDepartment;
   final String targetDepartment;
+  final List<String> allowedYears;
+  final List<String> allowedSections;
   final String reason;
   String status; // pending | approved | rejected | revoked
   String reviewedBy;
@@ -426,9 +428,17 @@ class DepartmentAccessGrantModel {
     required this.requesterName,
     required this.requesterDepartment,
     required this.targetDepartment,
+    this.allowedYears = const [],
+    this.allowedSections = const [],
     required this.reason,
     required this.status,
     this.reviewedBy = '',
   });
+
+  String get scopeLabel {
+    final y = allowedYears.isEmpty ? 'All years' : 'Year ${allowedYears.join(', ')}';
+    final s = allowedSections.isEmpty ? 'All classes' : 'Class ${allowedSections.join(', ')}';
+    return '$y · $s';
+  }
 }
 

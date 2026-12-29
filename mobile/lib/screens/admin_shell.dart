@@ -773,7 +773,7 @@ class _ReviewsTab extends StatelessWidget {
                   ],
                 ),
                 Text(
-                  'Other departments cannot view $myDept students unless the $myDept DA/HOD approves a grant.',
+                  'Applies to all departments. Other departments cannot view $myDept students unless the $myDept DA/HOD approves, or the $myDept DC enables specific years & classes.',
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
                 if (c.accessGrants.isEmpty) ...[
@@ -781,7 +781,8 @@ class _ReviewsTab extends StatelessWidget {
                   const Text('No cross-department access requests yet.', style: TextStyle(fontSize: 12, color: AttenixColors.mutedInk)),
                 ],
                 ...c.accessGrants.map((g) {
-                  final canApproveThis = isDa && g.targetDepartment.toUpperCase() == myDept;
+                  final isTarget = g.targetDepartment.toUpperCase() == myDept;
+                  final canApproveThis = (isDa || isDc) && isTarget;
                   return Container(
                     margin: const EdgeInsets.only(top: 8),
                     padding: const EdgeInsets.all(10),
@@ -810,8 +811,10 @@ class _ReviewsTab extends StatelessWidget {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 4),
+                        Text('Scope: ${g.scopeLabel}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AttenixColors.indigo)),
                         if (g.reason.isNotEmpty) ...[
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 2),
                           Text(g.reason, style: const TextStyle(fontSize: 12)),
                         ],
                         if (canApproveThis && g.status == 'pending') ...[
@@ -819,9 +822,9 @@ class _ReviewsTab extends StatelessWidget {
                           Row(
                             children: [
                               ElevatedButton(
-                                onPressed: () => c.decideDepartmentAccess(g.id, 'approved'),
+                                onPressed: () => _showApproveGrantSheet(context, c, g, requireScope: isDc && !isDa),
                                 style: ElevatedButton.styleFrom(minimumSize: const Size(76, 36)),
-                                child: const Text('Approve'),
+                                child: Text(isDa ? 'Approve' : 'Enable classes'),
                               ),
                               const SizedBox(width: 8),
                               OutlinedButton(
@@ -833,13 +836,23 @@ class _ReviewsTab extends StatelessWidget {
                           ),
                         ] else if (canApproveThis && g.status == 'approved') ...[
                           const SizedBox(height: 8),
-                          OutlinedButton(
-                            onPressed: () => c.decideDepartmentAccess(g.id, 'revoked'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(76, 36),
-                              foregroundColor: AttenixColors.absent,
-                            ),
-                            child: const Text('Revoke access'),
+                          Row(
+                            children: [
+                              OutlinedButton(
+                                onPressed: () => _showApproveGrantSheet(context, c, g, requireScope: isDc && !isDa),
+                                style: OutlinedButton.styleFrom(minimumSize: const Size(76, 36)),
+                                child: const Text('Edit scope'),
+                              ),
+                              const SizedBox(width: 8),
+                              OutlinedButton(
+                                onPressed: () => c.decideDepartmentAccess(g.id, 'revoked'),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(76, 36),
+                                  foregroundColor: AttenixColors.absent,
+                                ),
+                                child: const Text('Revoke'),
+                              ),
+                            ],
                           ),
                         ],
                       ],
@@ -924,7 +937,119 @@ void _showAccessRequestSheet(
   List<DepartmentSummary> otherDepts,
 ) {
   String selectedDept = otherDepts.first.code;
+  final selectedYears = <String>{};
+  final selectedSections = <String>{};
   final reasonCtrl = TextEditingController();
+  const yearChoices = ['I', 'II', 'III', 'IV'];
+  const sectionChoices = ['A', 'B', 'C', 'D'];
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Request department data access', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text(
+                'Applies to all departments. Target DA/HOD approves full/scoped access, or target DC can enable specific years & classes.',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: selectedDept,
+                decoration: const InputDecoration(labelText: 'Target department', border: OutlineInputBorder()),
+                items: otherDepts
+                    .map((d) => DropdownMenuItem(value: d.code, child: Text('${d.code} · ${d.name}')))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => selectedDept = v);
+                },
+              ),
+              const SizedBox(height: 12),
+              const Text('Requested years (leave empty for all)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                children: yearChoices.map((y) {
+                  final on = selectedYears.contains(y);
+                  return FilterChip(
+                    label: Text('Year $y'),
+                    selected: on,
+                    onSelected: (v) => setState(() => v ? selectedYears.add(y) : selectedYears.remove(y)),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 8),
+              const Text('Requested classes / sections (leave empty for all)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                children: sectionChoices.map((s) {
+                  final on = selectedSections.contains(s);
+                  return FilterChip(
+                    label: Text('Class $s'),
+                    selected: on,
+                    onSelected: (v) => setState(() => v ? selectedSections.add(s) : selectedSections.remove(s)),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: reasonCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Reason for access',
+                  hintText: 'e.g. Interdepartmental combined class or event',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                onPressed: () async {
+                  final err = await c.requestDepartmentAccess(
+                    selectedDept,
+                    reasonCtrl.text,
+                    allowedYears: selectedYears.toList(),
+                    allowedSections: selectedSections.toList(),
+                  );
+                  if (!ctx.mounted) return;
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(err ?? 'Request sent to $selectedDept DA/HOD & DC.')),
+                  );
+                },
+                child: const Text('Send approval request'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void _showApproveGrantSheet(
+  BuildContext context,
+  AttenixController c,
+  DepartmentAccessGrantModel grant, {
+  required bool requireScope,
+}) {
+  final selectedYears = Set<String>.from(grant.allowedYears);
+  final selectedSections = Set<String>.from(grant.allowedSections);
+  String? errorMsg;
+  const yearChoices = ['I', 'II', 'III', 'IV'];
+  const sectionChoices = ['A', 'B', 'C', 'D'];
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -941,44 +1066,80 @@ void _showAccessRequestSheet(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Request department data access', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
             Text(
-              'The target department DA/HOD must approve before you can view their students.',
+              requireScope ? 'Enable specific years & classes' : 'Approve cross-department access',
+              style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${grant.requesterName} (${grant.requesterDepartment}) → ${grant.targetDepartment}',
               style: Theme.of(ctx).textTheme.bodySmall,
             ),
-            const SizedBox(height: 14),
-            DropdownButtonFormField<String>(
-              initialValue: selectedDept,
-              decoration: const InputDecoration(labelText: 'Target department', border: OutlineInputBorder()),
-              items: otherDepts
-                  .map((d) => DropdownMenuItem(value: d.code, child: Text('${d.code} · ${d.name}')))
-                  .toList(),
-              onChanged: (v) {
-                if (v != null) setState(() => selectedDept = v);
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Reason for access',
-                hintText: 'e.g. Interdepartmental combined class or event',
-                border: OutlineInputBorder(),
+            if (requireScope) ...[
+              const SizedBox(height: 6),
+              const Text(
+                'As DC, select at least one specific year or class/section to enable.',
+                style: TextStyle(fontSize: 12, color: AttenixColors.late, fontWeight: FontWeight.w600),
               ),
+            ],
+            const SizedBox(height: 12),
+            const Text('Allowed years', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              children: yearChoices.map((y) {
+                final on = selectedYears.contains(y);
+                return FilterChip(
+                  label: Text('Year $y'),
+                  selected: on,
+                  onSelected: (v) => setState(() {
+                    v ? selectedYears.add(y) : selectedYears.remove(y);
+                    errorMsg = null;
+                  }),
+                );
+              }).toList(),
             ),
+            const SizedBox(height: 10),
+            const Text('Allowed classes / sections', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 6,
+              children: sectionChoices.map((s) {
+                final on = selectedSections.contains(s);
+                return FilterChip(
+                  label: Text('Class $s'),
+                  selected: on,
+                  onSelected: (v) => setState(() {
+                    v ? selectedSections.add(s) : selectedSections.remove(s);
+                    errorMsg = null;
+                  }),
+                );
+              }).toList(),
+            ),
+            if (errorMsg != null) ...[
+              const SizedBox(height: 8),
+              Text(errorMsg!, style: const TextStyle(fontSize: 12, color: AttenixColors.absent, fontWeight: FontWeight.w600)),
+            ],
             const SizedBox(height: 14),
             ElevatedButton(
               onPressed: () async {
-                final err = await c.requestDepartmentAccess(selectedDept, reasonCtrl.text);
+                if (requireScope && selectedYears.isEmpty && selectedSections.isEmpty) {
+                  setState(() => errorMsg = 'Select at least one year or class/section.');
+                  return;
+                }
+                final err = await c.decideDepartmentAccess(
+                  grant.id,
+                  'approved',
+                  allowedYears: selectedYears.toList(),
+                  allowedSections: selectedSections.toList(),
+                );
                 if (!ctx.mounted) return;
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(err ?? 'Request sent to $selectedDept DA/HOD for approval.')),
+                  SnackBar(content: Text(err ?? 'Access enabled for ${grant.requesterName}.')),
                 );
               },
-              child: const Text('Send approval request'),
+              child: Text(requireScope ? 'Enable selected scope' : 'Approve & save scope'),
             ),
           ],
         ),

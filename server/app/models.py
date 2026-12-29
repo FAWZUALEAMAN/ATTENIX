@@ -235,11 +235,11 @@ class AuditEvent(db.Model):
 
 
 class DepartmentAccessGrant(db.Model):
-    """Cross-department student/session visibility grant.
+    """Cross-department student/session visibility grant across ALL departments.
 
-    A user from another department (e.g. CS) CANNOT view a target department's
-    students, sessions, or requests (e.g. BCA) unless the target department's
-    DA/HOD (or Principal) approves a grant.
+    A user from another department CANNOT view a target department's students
+    unless the target department's DA/HOD approves OR the target department's
+    DC enables access for specific years and classes/sections only.
     """
     __tablename__ = "department_access_grants"
 
@@ -248,11 +248,19 @@ class DepartmentAccessGrant(db.Model):
     requester_name = db.Column(db.String(160), nullable=False, default="")
     requester_department = db.Column(db.String(40), nullable=False, index=True)
     target_department = db.Column(db.String(40), nullable=False, index=True)
+    allowed_years = db.Column(db.String(64), nullable=False, default="")     # e.g. "I,II" (empty = all years)
+    allowed_sections = db.Column(db.String(64), nullable=False, default="")  # e.g. "A,B"  (empty = all sections)
     reason = db.Column(db.Text, nullable=False, default="")
     status = db.Column(db.String(32), nullable=False, default="pending")  # pending | approved | rejected | revoked
     reviewed_by = db.Column(db.String(160), nullable=False, default="")
     created_at_utc = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
     reviewed_at_utc = db.Column(db.DateTime(timezone=True), nullable=True)
+
+    def year_list(self) -> list[str]:
+        return [x.strip().upper() for x in (self.allowed_years or "").split(",") if x.strip()]
+
+    def section_list(self) -> list[str]:
+        return [x.strip().upper() for x in (self.allowed_sections or "").split(",") if x.strip()]
 
     def to_dict(self) -> dict:
         return {
@@ -261,6 +269,8 @@ class DepartmentAccessGrant(db.Model):
             "requester_name": self.requester_name,
             "requester_department": self.requester_department,
             "target_department": self.target_department,
+            "allowed_years": self.year_list(),
+            "allowed_sections": self.section_list(),
             "reason": self.reason,
             "status": self.status,
             "reviewed_by": self.reviewed_by,

@@ -98,6 +98,9 @@ def create_app():
                     "ALTER TABLE students ADD COLUMN IF NOT EXISTS current_semester INTEGER NOT NULL DEFAULT 5",
                     "ALTER TABLE students ADD COLUMN IF NOT EXISTS effective_admission_date VARCHAR(32) NOT NULL DEFAULT ''",
                     "ALTER TABLE students ADD COLUMN IF NOT EXISTS student_status VARCHAR(32) NOT NULL DEFAULT 'Active'",
+                    # department_access_grants
+                    "ALTER TABLE department_access_grants ADD COLUMN IF NOT EXISTS allowed_years VARCHAR(64) NOT NULL DEFAULT ''",
+                    "ALTER TABLE department_access_grants ADD COLUMN IF NOT EXISTS allowed_sections VARCHAR(64) NOT NULL DEFAULT ''",
                 ]
                 with db.engine.begin() as conn:
                     for stmt in alter_stmts:
@@ -161,6 +164,58 @@ def create_app():
             if g.target_department:
                 allowed.add(g.target_department.strip().upper())
         return allowed
+
+    def _normalize_csv_list(val) -> str:
+        if isinstance(val, list):
+            items = [str(x).strip().upper() for x in val if str(x).strip()]
+        else:
+            items = [x.strip().upper() for x in str(val or "").split(",") if x.strip()]
+        return ",".join(dict.fromkeys(items))
+
+    def _student_access_rules(auth_user: User | None) -> dict[str, dict[str, set[str] | None]] | None:
+        """Return None for unrestricted (SA/Principal), or mapping:
+        DEPT_CODE -> {"years": set[str]|None, "sections": set[str]|None}
+        where None means ALL years / ALL sections in that department.
+        Applies uniformly to ALL departments (11+)."""
+        if not auth_user:
+            return {}
+        roles = set(auth_user.role_list())
+        if "superAdmin" in roles or "principal" in roles:
+            return None
+        rules: dict[str, dict[str, set[str] | None]] = {}
+        own_dept = (auth_user.department or "").strip().upper()
+        if own_dept:
+            rules[own_dept] = {"years": None, "sections": None}
+        grants = DepartmentAccessGrant.query.filter_by(
+            requester_identifier=auth_user.identifier.lower(),
+            status="approved",
+        ).all()
+        for g in grants:
+            td = (g.target_department or "").strip().upper()
+            if not td:
+                continue
+            gy = set(g.year_list()) if g.year_list() else None
+            gs = set(g.section_list()) if g.section_list() else None
+            if td not in rules:
+                rules[td] = {"years": gy, "sections": gs}
+            else:
+                cur = rules[td]
+                cur["years"] = None if (cur["years"] is None or gy is None) else (cur["years"] | gy)
+                cur["sections"] = None if (cur["sections"] is None or gs is None) else (cur["sections"] | gs)
+        return rules
+
+    def _student_matches_rules(st: Student, rules: dict[str, dict[str, set[str] | None]] | None) -> bool:
+        if rules is None:
+            return True
+        dept = (st.department or "").strip().upper()
+        rule = rules.get(dept)
+        if not rule:
+            return False
+        if rule["years"] is not None and (st.year or "").strip().upper() not in rule["years"]:
+            return False
+        if rule["sections"] is not None and (st.section or "").strip().upper() not in rule["sections"]:
+            return False
+        return True
 
     def _is_student_token(claims: dict | None) -> bool:
         return bool(claims and "student" in (claims.get("roles") or []) and len(claims.get("roles") or []) == 1)
@@ -471,13 +526,16 @@ def create_app():
             users = []
             grants = []
         elif allowed_depts:
-            # Department-scoped (HOD/DA, DC, Faculty): own dept + DA-approved cross-dept grants ONLY
+            # Department-scoped (HOD/DA, DC, Faculty): own dept + approved cross-dept grants (year & section scoped!)
+            access_rules = _student_access_rules(auth_user)
             sessions = SessionRecord.query.filter(func.upper(SessionRecord.department).in_(allowed_depts)).order_by(SessionRecord.period.asc()).all()
             reqs = AttendanceRequestRecord.query.filter(func.upper(AttendanceRequestRecord.department).in_(allowed_depts)).order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
             users = User.query.filter(func.upper(User.department).in_(allowed_depts)).order_by(User.id.asc()).all()
-            students = Student.query.filter(func.upper(Student.department).in_(allowed_depts)).order_by(Student.reg_no.asc()).all()
+            cand_students = Student.query.filter(func.upper(Student.department).in_(allowed_depts)).order_by(Student.reg_no.asc()).all()
+            students = [st for st in cand_students if _student_matches_rules(st, access_rules)]
             user_dept = (auth_user.department or "").strip().upper()
-            if "departmentAdmin" in auth_user.role_list() and user_dept:
+            user_roles = set(auth_user.role_list())
+            if ("departmentAdmin" in user_roles or "departmentCoordinator" in user_roles) and user_dept:
                 grants = DepartmentAccessGrant.query.filter(
                     db.or_(
                         func.upper(DepartmentAccessGrant.target_department) == user_dept,
@@ -901,7 +959,9 @@ def create_app():
                 reg = str(claims.get("identifier") or "").strip().lower()
                 q = Student.query.filter(func.lower(Student.reg_no) == reg).all()
             elif allowed_depts:
-                q = Student.query.filter(func.upper(Student.department).in_(allowed_depts)).order_by(Student.reg_no.asc()).all()
+                access_rules = _student_access_rules(auth_user)
+                cand = Student.query.filter(func.upper(Student.department).in_(allowed_depts)).order_by(Student.reg_no.asc()).all()
+                q = [st for st in cand if _student_matches_rules(st, access_rules)]
             else:
                 return jsonify({"error": "unauthorized", "message": "Sign in to view student records."}), 401
             return jsonify({"students": [st.to_dict() for st in q]})
@@ -1263,7 +1323,7 @@ def create_app():
         db.session.commit()
         return jsonify(u.to_dict())
 
-    # ── Cross-Department Data Access Grants (requires target DA approval) ──
+    # ── Cross-Department Data Access Grants (ALL departments; DA full or DC year/class scoped) ──
     @api_bp.route("/access-grants", methods=["GET", "POST"])
     def access_grants_route():
         from sqlalchemy import func
@@ -1275,7 +1335,7 @@ def create_app():
         if request.method == "GET":
             if "superAdmin" in roles or "principal" in roles:
                 rows = DepartmentAccessGrant.query.order_by(DepartmentAccessGrant.created_at_utc.desc()).all()
-            elif "departmentAdmin" in roles and user_dept:
+            elif ("departmentAdmin" in roles or "departmentCoordinator" in roles) and user_dept:
                 rows = DepartmentAccessGrant.query.filter(
                     db.or_(
                         func.upper(DepartmentAccessGrant.target_department) == user_dept,
@@ -1291,6 +1351,8 @@ def create_app():
         data = request.get_json(silent=True) or {}
         target_dept = str(data.get("target_department") or "").strip().upper()
         reason = str(data.get("reason") or "").strip()
+        req_years = _normalize_csv_list(data.get("allowed_years"))
+        req_sections = _normalize_csv_list(data.get("allowed_sections"))
         if not target_dept:
             return jsonify({"error": "target_department_required"}), 400
         if target_dept == user_dept:
@@ -1311,12 +1373,15 @@ def create_app():
             requester_name=auth_user.full_name,
             requester_department=user_dept or "UNKNOWN",
             target_department=target_dept,
+            allowed_years=req_years,
+            allowed_sections=req_sections,
             reason=reason or "Cross-department academic requirement",
             status="pending",
         )
         db.session.add(grant)
+        scope_label = f" [Years: {req_years or 'ALL'}, Classes: {req_sections or 'ALL'}]"
         db.session.add(AuditEvent(
-            message=f"{_format_ist_now()} · Cross-dept access requested: {auth_user.full_name} ({user_dept}) → {target_dept} (pending {target_dept} DA approval)",
+            message=f"{_format_ist_now()} · Cross-dept access requested: {auth_user.full_name} ({user_dept}) → {target_dept}{scope_label} (pending DA/DC approval)",
             actor=auth_user.identifier,
         ))
         db.session.commit()
@@ -1335,11 +1400,12 @@ def create_app():
         user_dept = (auth_user.department or "").strip().upper()
         target_dept = (grant.target_department or "").strip().upper()
         is_target_da = ("departmentAdmin" in roles) and (user_dept == target_dept)
+        is_target_dc = ("departmentCoordinator" in roles) and (user_dept == target_dept)
         is_principal = "principal" in roles
-        if not (is_target_da or is_principal):
+        if not (is_target_da or is_target_dc or is_principal):
             return jsonify({
                 "error": "permission_denied",
-                "message": f"Only the DA/HOD of {target_dept} (or Principal) can approve, reject, or revoke access to {target_dept} data.",
+                "message": f"Only the DA/HOD or DC of {target_dept} (or Principal) can manage access to {target_dept} data.",
             }), 403
 
         data = request.get_json(silent=True) or {}
@@ -1347,11 +1413,25 @@ def create_app():
         if decision not in ("approved", "rejected", "revoked"):
             return jsonify({"error": "invalid_status", "message": "Status must be approved, rejected, or revoked."}), 400
 
+        if "allowed_years" in data:
+            grant.allowed_years = _normalize_csv_list(data.get("allowed_years"))
+        if "allowed_sections" in data:
+            grant.allowed_sections = _normalize_csv_list(data.get("allowed_sections"))
+
+        # DCs can ONLY enable specific years and/or classes/sections (not unrestricted full department)
+        if decision == "approved" and is_target_dc and not (is_target_da or is_principal):
+            if not grant.allowed_years and not grant.allowed_sections:
+                return jsonify({
+                    "error": "scope_required_for_dc",
+                    "message": f"As DC of {target_dept}, select at least one specific year or class/section to enable.",
+                }), 400
+
         grant.status = decision
         grant.reviewed_by = auth_user.full_name or auth_user.identifier
         grant.reviewed_at_utc = datetime.now(timezone.utc)
+        scope_label = f" [Years: {grant.allowed_years or 'ALL'}, Classes: {grant.allowed_sections or 'ALL'}]"
         db.session.add(AuditEvent(
-            message=f"{_format_ist_now()} · Cross-dept access {decision}: {grant.requester_name} ({grant.requester_department}) → {target_dept} by {grant.reviewed_by}",
+            message=f"{_format_ist_now()} · Cross-dept access {decision}: {grant.requester_name} ({grant.requester_department}) → {target_dept}{scope_label} by {grant.reviewed_by}",
             actor=auth_user.identifier,
         ))
         db.session.commit()
