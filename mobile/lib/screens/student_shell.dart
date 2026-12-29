@@ -104,7 +104,7 @@ class _StudentHomeTab extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(c.todayDateLabel, style: Theme.of(context).textTheme.bodyMedium),
-                Text('Arjun Karthik', style: Theme.of(context).textTheme.titleMedium),
+                Text(c.userDisplayName, style: Theme.of(context).textTheme.titleMedium),
               ],
             ),
             const Spacer(),
@@ -126,19 +126,19 @@ class _StudentHomeTab extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const StatusChip(
-                label: 'Present (Period I)',
-                icon: Icons.check_circle_rounded,
+                label: 'Attendance pending',
+                icon: Icons.schedule_rounded,
                 color: AttenixColors.ink,
                 backgroundColor: AttenixColors.mint,
               ),
               const SizedBox(height: 12),
               const Text(
-                'Today\'s attendance recorded',
+                'No attendance recorded yet today',
                 style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 4),
               Text(
-                'Source: Period I · Data Structures · Refreshed ${c.lastSyncLabel}',
+                'Last sync: ${c.lastSyncLabel}',
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 13.5),
               ),
             ],
@@ -150,8 +150,8 @@ class _StudentHomeTab extends StatelessWidget {
             Expanded(
               child: _MetricCard(
                 title: c.s.effectiveAttendance,
-                value: '86.67%',
-                subtitle: '78 / 90 resolved days',
+                value: 'N/A',
+                subtitle: '0 resolved days',
                 color: AttenixColors.indigo,
               ),
             ),
@@ -159,8 +159,8 @@ class _StudentHomeTab extends StatelessWidget {
             Expanded(
               child: _MetricCard(
                 title: c.s.physicalAttendance,
-                value: '88.89%',
-                subtitle: '80 credited · 2 ded.',
+                value: 'N/A',
+                subtitle: '0 recorded days',
                 color: AttenixColors.present,
               ),
             ),
@@ -217,17 +217,17 @@ class _StudentAttendanceTab extends StatelessWidget {
           children: [
             Text('How is this calculated?', style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 12),
-            const _CalcRow('Resolved eligible working days', '90'),
-            const _CalcRow('Physically attended & credited days', '80'),
-            const _CalcRow('Qualifying late arrivals (semester)', '7'),
-            const _CalcRow('Deductions (every 3rd late = −1 day)', '−2'),
-            const _CalcRow('Late count carried forward', '1'),
+            const _CalcRow('Resolved eligible working days', '0'),
+            const _CalcRow('Physically attended & credited days', '0'),
+            const _CalcRow('Qualifying late arrivals (semester)', '0'),
+            const _CalcRow('Deductions (every 3rd late = −1 day)', '0'),
+            const _CalcRow('Late count carried forward', '0'),
             const Divider(height: 18),
-            const _CalcRow('Effective days (80 − 2)', '78', bold: true),
-            const _CalcRow('Effective percentage', '86.67%', bold: true),
+            const _CalcRow('Effective days', '0', bold: true),
+            const _CalcRow('Effective percentage', 'N/A', bold: true),
             const SizedBox(height: 12),
             Text(
-              'Note: Shortage thresholds, eligibility alerts and predictions are disabled per institutional policy.',
+              'Formula: 100 × (credited − deductions) / resolved days. Shortage thresholds, eligibility alerts and predictions are disabled.',
               style: Theme.of(ctx).textTheme.labelSmall,
             ),
           ],
@@ -261,12 +261,12 @@ class _StudentAttendanceTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  '78 effective / 90 resolved = 86.67%  ·  2 late deductions  ·  1 carried',
+                  'No resolved working days recorded yet — Effective % is N/A.',
                   style: TextStyle(fontWeight: FontWeight.w700, fontFeatures: AttenixTheme.tabular),
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Late triple groups: (Jan 05, Jan 20, Feb 04 → −1) · (Feb 18, Mar 02, Mar 14 → −1) · Carried: (Mar 27)',
+                  'Each 3rd qualifying late arrival deducts 1 day within the same semester.',
                   style: TextStyle(fontSize: 12.5, color: AttenixColors.mutedInk),
                 ),
               ],

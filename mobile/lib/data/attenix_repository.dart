@@ -14,21 +14,14 @@ class AttenixController extends ChangeNotifier {
   bool isSyncing = false;
   String apiStatusLabel = 'Demo cache · Tap Sync';
 
-  UserRole activeRole = UserRole.faculty;
-  List<UserRole> authorizedRoles = [
-    UserRole.faculty,
-    UserRole.departmentCoordinator,
-    UserRole.departmentAdmin,
-    UserRole.principal,
-    UserRole.student,
-    UserRole.superAdmin,
-  ];
-  String userDisplayName = 'Dr. Kavitha Sundaram';
-  String activeDepartment = 'BCA';
-  int currentDayOrder = 4; // Day Order IV
-  int selectedPeriod = 2; // Period II raised by default
+  UserRole activeRole = UserRole.superAdmin;
+  List<UserRole> authorizedRoles = [UserRole.superAdmin];
+  String userDisplayName = 'Super admin';
+  String activeDepartment = 'Platform Ops';
+  int currentDayOrder = 1; // Day Order I
+  int selectedPeriod = 1;
   String todayDateLabel = 'Tue, 29 Dec 2026';
-  String lastSyncLabel = '09:12 AM IST';
+  String lastSyncLabel = 'Not synced yet';
   bool workingSaturdayConfirmed = false;
   int queuedCount = 0;
 
@@ -371,27 +364,27 @@ class AttenixController extends ChangeNotifier {
     isSignedIn = true;
     switch (role) {
       case UserRole.faculty:
-        userDisplayName = 'Dr. Kavitha Sundaram';
-        activeDepartment = 'BCA';
+        userDisplayName = 'Faculty';
+        activeDepartment = departments.isNotEmpty ? departments.first.code : '';
         break;
       case UserRole.student:
-        userDisplayName = 'Arjun Karthik (23BCA014)';
-        activeDepartment = 'BCA';
+        userDisplayName = 'Student';
+        activeDepartment = departments.isNotEmpty ? departments.first.code : '';
         break;
       case UserRole.departmentCoordinator:
-        userDisplayName = 'Prof. Meena Ramesh';
-        activeDepartment = 'BCA';
+        userDisplayName = 'Dept Coordinator';
+        activeDepartment = departments.isNotEmpty ? departments.first.code : '';
         break;
       case UserRole.departmentAdmin:
-        userDisplayName = 'Dr. Senthil Kumar (HOD)';
-        activeDepartment = 'BCA';
+        userDisplayName = 'HOD / Dept Admin';
+        activeDepartment = departments.isNotEmpty ? departments.first.code : '';
         break;
       case UserRole.principal:
-        userDisplayName = 'Dr. Lakshmi Narayanan';
+        userDisplayName = 'Principal';
         activeDepartment = 'All Departments';
         break;
       case UserRole.superAdmin:
-        userDisplayName = 'System Administrator';
+        userDisplayName = 'Super admin';
         activeDepartment = 'Platform Ops';
         break;
     }
@@ -403,7 +396,7 @@ class AttenixController extends ChangeNotifier {
 
   void switchRole(UserRole role) {
     activeRole = role;
-    signInAs(role);
+    notifyListeners();
   }
 
   void signOut() {
@@ -589,7 +582,9 @@ class AttenixController extends ChangeNotifier {
   }
 
   void withdrawRequest(String id) {
-    final req = requests.firstWhere((r) => r.id == id);
+    final idx = requests.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    final req = requests[idx];
     req.status = 'Withdrawn';
     req.timeline.add('Withdrawn by requester');
     notifyListeners();
@@ -599,7 +594,9 @@ class AttenixController extends ChangeNotifier {
   }
 
   void reviewRequest(String id, String nextStatus, String note) {
-    final req = requests.firstWhere((r) => r.id == id);
+    final idx = requests.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    final req = requests[idx];
     req.status = nextStatus;
     req.decisionNote = note;
     req.timeline.add('$nextStatus by ${activeRole.shortCode}: $note');
@@ -615,7 +612,9 @@ class AttenixController extends ChangeNotifier {
   }
 
   void updateRequest(String id, {required String type, required String reason}) {
-    final req = requests.firstWhere((r) => r.id == id);
+    final idx = requests.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    final req = requests[idx];
     req.type = type;
     req.reason = reason;
     req.timeline.add('Edited on ${_formatNowIst()}');

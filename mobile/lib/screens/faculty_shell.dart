@@ -381,54 +381,49 @@ class _FacultyReportsTabState extends State<_FacultyReportsTab> {
           onSelectionChanged: (v) => setState(() => _allFivePeriods = v.first),
         ),
         const SizedBox(height: 12),
-        Card(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: [
-                const DataColumn(label: Text('Reg No')),
-                const DataColumn(label: Text('Name')),
-                if (!_allFivePeriods) const DataColumn(label: Text('Dec 29 (P1)')),
-                if (_allFivePeriods) ...const [
-                  DataColumn(label: Text('P1')),
-                  DataColumn(label: Text('P2')),
-                  DataColumn(label: Text('P3')),
-                  DataColumn(label: Text('P4')),
-                  DataColumn(label: Text('P5')),
+        if (widget.controller.allStudents.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(child: Text('No student records available for report preview yet.')),
+            ),
+          )
+        else
+          Card(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                columns: [
+                  const DataColumn(label: Text('Reg No')),
+                  const DataColumn(label: Text('Name')),
+                  if (!_allFivePeriods) const DataColumn(label: Text('P1')),
+                  if (_allFivePeriods) ...const [
+                    DataColumn(label: Text('P1')),
+                    DataColumn(label: Text('P2')),
+                    DataColumn(label: Text('P3')),
+                    DataColumn(label: Text('P4')),
+                    DataColumn(label: Text('P5')),
+                  ],
+                  const DataColumn(label: Text('Eff. %')),
                 ],
-                const DataColumn(label: Text('Eff. %')),
-              ],
-              rows: [
-                DataRow(cells: [
-                  const DataCell(Text('23BCA001')),
-                  const DataCell(Text('Arjun Karthik')),
-                  if (!_allFivePeriods) const DataCell(Text('P')),
-                  if (_allFivePeriods) ...const [
-                    DataCell(Text('P')),
-                    DataCell(Text('P')),
-                    DataCell(Text('P*')),
-                    DataCell(Text('A')),
-                    DataCell(Text('P*')),
-                  ],
-                  const DataCell(Text('86.67%')),
-                ]),
-                DataRow(cells: [
-                  const DataCell(Text('23BCA002')),
-                  const DataCell(Text('Divya Bharathi')),
-                  if (!_allFivePeriods) const DataCell(Text('P')),
-                  if (_allFivePeriods) ...const [
-                    DataCell(Text('P')),
-                    DataCell(Text('OD')),
-                    DataCell(Text('OD')),
-                    DataCell(Text('P*')),
-                    DataCell(Text('NM')),
-                  ],
-                  const DataCell(Text('94.44%')),
-                ]),
-              ],
+                rows: widget.controller.allStudents.take(20).map((st) {
+                  return DataRow(cells: [
+                    DataCell(Text(st.regNo)),
+                    DataCell(Text(st.name)),
+                    if (!_allFivePeriods) const DataCell(Text('NM')),
+                    if (_allFivePeriods) ...const [
+                      DataCell(Text('NM')),
+                      DataCell(Text('NM')),
+                      DataCell(Text('NM')),
+                      DataCell(Text('NM')),
+                      DataCell(Text('NM')),
+                    ],
+                    const DataCell(Text('N/A')),
+                  ]);
+                }).toList(),
+              ),
             ),
           ),
-        ),
         const SizedBox(height: 10),
         Text('${widget.controller.s.refLegend} · NM = No Period I mark · C = Cancelled', style: Theme.of(context).textTheme.labelSmall),
         const SizedBox(height: 14),

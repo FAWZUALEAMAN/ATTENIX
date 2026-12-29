@@ -176,7 +176,67 @@ def create_app():
             "roster": roster,
         }
 
+    def _serialize_all_sessions(sessions: list[SessionRecord]) -> list[dict]:
+        """Batch-load all roster links & students in 1 query (eliminates N+1 lag on Neon)."""
+        if not sessions:
+            return []
+        session_ids = [s.id for s in sessions]
+        links = (
+            db.session.query(SessionRosterLink, Student)
+            .join(Student, SessionRosterLink.student_id == Student.id)
+            .filter(SessionRosterLink.session_id.in_(session_ids))
+            .order_by(Student.reg_no.asc())
+            .all()
+        )
+        by_session: dict[str, list[dict]] = {sid: [] for sid in session_ids}
+        for link, st in links:
+            by_session.setdefault(link.session_id, []).append({
+                "id": st.id,
+                "reg_no": st.reg_no,
+                "name": st.name,
+                "tamil_name": st.tamil_name,
+                "section": st.section,
+                "mark": link.mark,
+                "arrival_time": link.arrival_time,
+            })
+        return [
+            {
+                "id": sess.id,
+                "period": sess.period,
+                "time_range": sess.time_range,
+                "start_time": sess.start_time,
+                "class_title": sess.class_title,
+                "subject": sess.subject,
+                "faculty_name": sess.faculty_name,
+                "room": sess.room,
+                "department": sess.department,
+                "sections": [x.strip() for x in sess.sections_csv.split(",") if x.strip()],
+                "is_combined": sess.is_combined,
+                "is_substitute": sess.is_substitute,
+                "is_mandatory": sess.is_mandatory,
+                "activity_type": sess.activity_type,
+                "topic": sess.topic,
+                "remarks": sess.remarks,
+                "change_reason": sess.change_reason,
+                "submission_state": sess.submission_state,
+                "first_accepted_utc": sess.first_accepted_utc.isoformat() if sess.first_accepted_utc else None,
+                "operation_id": sess.operation_id,
+                "revision": sess.revision,
+                "roster": by_session.get(sess.id, []),
+            }
+            for sess in sessions
+        ]
+
     api_bp = Blueprint("api_v1", __name__, url_prefix="/api/v1")
+
+    @api_bp.before_request
+    def handle_preflight():
+        if request.method == "OPTIONS":
+            resp = app.make_default_options_response()
+            resp.headers["Access-Control-Allow-Origin"] = "*"
+            resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
+            return resp
 
     @api_bp.after_request
     def add_cors_headers(resp):
@@ -184,6 +244,14 @@ def create_app():
         resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
         return resp
+
+    @api_bp.errorhandler(Exception)
+    def handle_api_error(exc):
+        from werkzeug.exceptions import HTTPException
+        if isinstance(exc, HTTPException):
+            return jsonify({"error": exc.name.lower().replace(" ", "_"), "message": exc.description}), exc.code
+        db.session.rollback()
+        return jsonify({"error": "internal_server_error", "message": "An unexpected server error occurred."}), 500
 
     @api_bp.route("/health", methods=["GET"])
     def health():
@@ -308,10 +376,13 @@ def create_app():
         data = request.get_json(silent=True) or {}
         if not user:
             ident = str(data.get("identifier") or "").strip().lower()
-            if ident:
-                user = User.query.filter_by(identifier=ident, is_active=True).first()
+            curr_pw = str(data.get("current_password") or "")
+            if ident and curr_pw:
+                cand = User.query.filter_by(identifier=ident, is_active=True).first()
+                if cand and check_password_hash(cand.password_hash, curr_pw):
+                    user = cand
         if not user:
-            return jsonify({"error": "unauthorized"}), 401
+            return jsonify({"error": "unauthorized", "message": "Valid session token or current password required."}), 401
         new_pw = str(data.get("new_password") or "")
         if len(new_pw) < 8:
             return jsonify({"error": "weak_password", "message": "New password must be at least 8 characters."}), 400
@@ -357,19 +428,9 @@ def create_app():
                 "working_saturday_confirmed": cal.working_saturday_confirmed if cal else False,
             },
             "departments": [d.to_dict() for d in depts],
-            "sessions": [_serialize_session(s) for s in sessions],
-            "users": [u.to_dict() | {"is_active": u.is_active} for u in users],
-            "students": [
-                {
-                    "id": st.id,
-                    "reg_no": st.reg_no,
-                    "name": st.name,
-                    "tamil_name": st.tamil_name,
-                    "department": st.department,
-                    "section": st.section,
-                }
-                for st in students
-            ],
+            "sessions": _serialize_all_sessions(sessions),
+            "users": [u.to_dict() for u in users],
+            "students": [st.to_dict() for st in students],
             "requests": [
                 {
                     "id": r.id,
@@ -865,7 +926,7 @@ def create_app():
     def sessions_route():
         from .permissions import check_creation_permission
         if request.method == "GET":
-            return jsonify({"sessions": [_serialize_session(s) for s in SessionRecord.query.order_by(SessionRecord.period.asc()).all()]})
+            return jsonify({"sessions": _serialize_all_sessions(SessionRecord.query.order_by(SessionRecord.period.asc()).all())})
         data = request.get_json(silent=True) or {}
         actor_role = str(data.get("actor_role") or "departmentAdmin")
         if check_creation_permission("create_classes_sections", actor_role) != "allow":
@@ -1078,37 +1139,65 @@ def create_app():
 
     @app.route("/")
     def admin_home():
+        counts = {"users": 0, "departments": 0, "sessions": 0, "students": 0}
+        connected = db_status["connected"]
+        engine = db_status["engine"]
+        try:
+            counts = {
+                "users": User.query.count(),
+                "departments": Department.query.count(),
+                "sessions": SessionRecord.query.count(),
+                "students": Student.query.count(),
+            }
+            connected = True
+        except Exception:
+            connected = False
         return render_template_string("""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ATTENIX Administrative Console</title>
+  <title>ATTENIX API Console</title>
   <style>
-    body{margin:0;font-family:Inter,system-ui,sans-serif;background:#F5F7FC;color:#142143}
-    header{background:#142143;color:#fff;padding:16px 24px;display:flex;align-items:center;gap:14px}
-    header img{height:34px}
-    .wrap{max-width:1100px;margin:24px auto;padding:0 16px}
-    .card{background:#fff;border-radius:16px;padding:24px;margin-bottom:16px;border:1px solid #E2E7F2}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:#F5F7FC;color:#142143}
+    header{background:#142143;color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    header img{height:32px}
+    .wrap{max-width:960px;margin:24px auto;padding:0 16px}
+    .card{background:#fff;border-radius:16px;padding:22px;margin-bottom:16px;border:1px solid #E0E6F2}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+    .stat{background:#F5F7FC;border:1px solid #E0E6F2;border-radius:12px;padding:14px}
+    .stat .num{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;color:#4938C9}
+    .stat .lbl{font-size:12px;color:#4B5874;font-weight:600;margin-top:2px}
     .badge{display:inline-block;background:#80E6CD;color:#142143;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px}
     .pill{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:12px;background:{{ '#E5F6EF' if connected else '#FDECEF' }};color:{{ '#0E7A53' if connected else '#C5283D' }}}
-    code{background:#EEF1FA;padding:2px 6px;border-radius:6px}
+    code{background:#EEF1FA;padding:2px 6px;border-radius:6px;font-size:13px}
+    a.btn{display:inline-block;background:#4938C9;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:700;font-size:14px;margin-right:8px}
+    a.btn.alt{background:#fff;color:#142143;border:1px solid #E0E6F2}
   </style>
 </head>
 <body>
   <header>
     <img src="/static/img/attenix_logo_dark.png" alt="ATTENIX">
-    <span class="badge">Day Order IV · API Live</span>
+    <span class="badge">{{ 'Live · ' + engine if connected else 'Degraded' }}</span>
   </header>
   <div class="wrap">
     <div class="card">
-      <h1>ATTENIX Administrative Console</h1>
-      <p>Database status: <span class="pill">{{ 'Connected (' + engine + ')' if connected else 'Offline / Check DATABASE_URL' }}</span></p>
-      <p>Shared backend for the ATTENIX Android app and web administration workspace.</p>
-      <p>Endpoints: <code>GET /api/v1/health</code> · <code>POST /api/v1/auth/login</code> · <code>GET /api/v1/bootstrap</code> · <code>POST /api/v1/sessions/&lt;id&gt;/submissions</code></p>
+      <h1 style="margin:0 0 8px">ATTENIX Backend API</h1>
+      <p style="margin:0 0 14px;color:#4B5874">Database: <span class="pill">{{ 'Connected (' + engine + ')' if connected else 'Check DATABASE_URL' }}</span> · Timezone: <code>Asia/Kolkata</code></p>
+      <div class="grid">
+        <div class="stat"><div class="num">{{ counts.users }}</div><div class="lbl">Accounts</div></div>
+        <div class="stat"><div class="num">{{ counts.departments }}</div><div class="lbl">Departments</div></div>
+        <div class="stat"><div class="num">{{ counts.sessions }}</div><div class="lbl">Classes / Sessions</div></div>
+        <div class="stat"><div class="num">{{ counts.students }}</div><div class="lbl">Students</div></div>
+      </div>
+      <div style="margin-top:12px">
+        <a class="btn" href="/api/v1/health">Check /api/v1/health</a>
+        <a class="btn alt" href="/api/v1/bootstrap">View /api/v1/bootstrap</a>
+      </div>
     </div>
   </div>
 </body>
-</html>""", connected=db_status["connected"], engine=db_status["engine"])
+</html>""", connected=connected, engine=engine, counts=counts)
 
     return app

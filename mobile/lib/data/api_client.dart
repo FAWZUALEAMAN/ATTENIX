@@ -29,10 +29,10 @@ class AttenixApiClient {
     String path,
     Map<String, dynamic>? body,
   ) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
     try {
       final uri = Uri.parse('$baseUrl$path');
-      final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 12));
+      final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 25));
       req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
       if (authToken != null && authToken!.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $authToken');
@@ -40,7 +40,7 @@ class AttenixApiClient {
       if (body != null) {
         req.write(jsonEncode(body));
       }
-      final resp = await req.close().timeout(const Duration(seconds: 12));
+      final resp = await req.close().timeout(const Duration(seconds: 25));
       final text = await resp.transform(utf8.decoder).join();
       if (text.isEmpty) return {'_statusCode': resp.statusCode};
       final decoded = jsonDecode(text);

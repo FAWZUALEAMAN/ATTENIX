@@ -439,9 +439,28 @@ class _AdminMoreTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 520,
-          child: ProfileTab(controller: c),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.settings_outlined, color: AttenixColors.indigo),
+            title: const Text('Profile & settings', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('${c.userDisplayName} · ${c.apiStatusLabel}'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Profile & settings')),
+                  body: ProfileTab(controller: c),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: c.signOut,
+          icon: const Icon(Icons.logout_rounded),
+          label: Text(c.s.logout),
         ),
       ],
     );
