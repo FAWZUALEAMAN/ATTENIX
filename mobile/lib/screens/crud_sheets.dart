@@ -42,7 +42,7 @@ void showDepartmentSheet(BuildContext context, AttenixController c, {DepartmentS
     showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheet) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 28),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -171,7 +171,7 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
     showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheet) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 28),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -361,7 +361,7 @@ void showStudentSheet(BuildContext context, AttenixController c, {StudentRosterI
     showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheet) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 28),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -571,7 +571,7 @@ void showSessionSheet(BuildContext context, AttenixController c, {SessionModel? 
     showDragHandle: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheet) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 28),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

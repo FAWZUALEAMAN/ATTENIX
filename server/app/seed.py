@@ -1,7 +1,12 @@
-"""Idempotent fictional seed data for ATTENIX development & initial deployment."""
+"""Clean database initializer for ATTENIX.
+
+No sample departments, classes, students, requests, or notifications are seeded.
+Keeps only the 'Super admin' bootstrap account (password read from SUPER_ADMIN_PASSWORD
+env var, never hardcoded) and preserves any real accounts/records created by admins.
+"""
 from __future__ import annotations
 
-import json
+import os
 from werkzeug.security import generate_password_hash
 
 from .models import (
@@ -17,30 +22,6 @@ from .models import (
     db,
 )
 
-TAMIL_PAIRS = [
-    ("Arjun Karthik", "அர்ஜுன் கார்த்திக்"),
-    ("Divya Bharathi", "திவ்யா பாரதி"),
-    ("Surya Prakash", "சூர்யா பிரகாஷ்"),
-    ("Keerthana Devi", "கீர்த்தனா தேவி"),
-    ("Vigneshwaran S", "விக்னேஸ்வரன் ச"),
-    ("Nandhini R", "நந்தினி ரா"),
-    ("Harish Kumar", "ஹரிஷ் குமார்"),
-    ("Priyadharshini M", "பிரியதர்ஷினி மு"),
-    ("Karthikeyan P", "கார்த்திகேயன் பி"),
-    ("Aishwarya V", "ஐஸ்வர்யா வெ"),
-    ("Dinesh Babu", "தினேஷ் பாபு"),
-    ("Monisha K", "மோனிஷா க"),
-    ("Sanjay Raj", "சஞ்சய் ராஜ்"),
-    ("Pavithra N", "பவித்ரா ந"),
-    ("Balaji G", "பாலாஜி கோ"),
-    ("Revathi S", "ரேவதி சு"),
-    ("Praveen Kumar", "பிரவீன் குமார்"),
-    ("Swathi L", "ஸ்வாதி ல"),
-    ("Gokulnath T", "கோகுல்நாத் த"),
-    ("Janani M", "ஜனனி ம"),
-]
-
-
 LEGACY_SAMPLE_IDENTIFIERS = [
     "kavitha.s@college.edu",
     "arjun.23bca014@college.edu",
@@ -50,15 +31,20 @@ LEGACY_SAMPLE_IDENTIFIERS = [
     "admin@college.edu",
 ]
 
+LEGACY_SAMPLE_SESSION_IDS = [
+    "S-DO4-P1",
+    "S-DO4-P2",
+    "S-DO4-P3",
+    "S-DO4-P4",
+    "S-DO4-P5",
+]
+
+LEGACY_SAMPLE_REQUEST_IDS = ["REQ-101", "REQ-102", "REQ-103"]
+LEGACY_SAMPLE_NOTIF_IDS = ["N1", "N2", "N3"]
+
 
 def ensure_super_admin_only() -> None:
-    """Remove all legacy sample accounts and ensure only 'Super admin' exists.
-
-    Reads the initial password from SUPER_ADMIN_PASSWORD (never hardcoded in source).
-    Preserves an already-configured password hash so existing logins remain intact.
-    """
-    import os
-
+    """Remove all legacy sample accounts and ensure only real accounts + 'Super admin' exist."""
     User.query.filter(User.identifier.in_(LEGACY_SAMPLE_IDENTIFIERS)).delete(synchronize_session=False)
 
     existing = User.query.filter_by(identifier="super admin").first()
@@ -93,254 +79,63 @@ def ensure_super_admin_only() -> None:
     db.session.commit()
 
 
-def seed_database() -> None:
-    """Populate initial institutional structure only if empty; keep only Super admin account."""
-    ensure_super_admin_only()
-    if Department.query.first() is not None:
-        return
+def clear_legacy_sample_data() -> None:
+    """Idempotently remove previously seeded fictional demo rows from Neon PostgreSQL.
 
-    db.session.add_all([
-        Department(
-            code="BCA",
-            name="Computer Applications (BCA)",
-            sections_count=6,
-            first_period_submitted=4,
-            first_period_total=6,
-            confirmed_present_pct=89,
-            pending_requests=5,
-        ),
-        Department(
-            code="CS",
-            name="Computer Science (CS)",
-            sections_count=6,
-            first_period_submitted=6,
-            first_period_total=6,
-            confirmed_present_pct=92,
-            pending_requests=2,
-        ),
-    ])
+    Does NOT touch any real accounts or custom records created by users.
+    """
+    # 1. Remove sample session roster links and sample sessions
+    SessionRosterLink.query.filter(
+        SessionRosterLink.session_id.in_(LEGACY_SAMPLE_SESSION_IDS)
+    ).delete(synchronize_session=False)
+    SessionRecord.query.filter(
+        SessionRecord.id.in_(LEGACY_SAMPLE_SESSION_IDS)
+    ).delete(synchronize_session=False)
 
-    db.session.add(
-        CalendarState(
-            college_date_label="Tue, 29 Dec 2026",
-            current_day_order=4,
-            working_saturday_confirmed=False,
-        )
-    )
+    # 2. Remove sample students created by the original seed
+    sample_prefixes = ("III-BCA-A-", "III-BCA-B-", "II-BCA-A-", "I-CS-A-", "II-CS-B-")
+    for prefix in sample_prefixes:
+        sample_ids = [s.id for s in Student.query.filter(Student.id.like(f"{prefix}%")).all()]
+        if sample_ids:
+            SessionRosterLink.query.filter(SessionRosterLink.student_id.in_(sample_ids)).delete(synchronize_session=False)
+            Student.query.filter(Student.id.in_(sample_ids)).delete(synchronize_session=False)
 
-    students_by_id: dict[str, Student] = {}
+    # 3. Remove sample requests, notifications, and seeded audit entries
+    AttendanceRequestRecord.query.filter(
+        AttendanceRequestRecord.id.in_(LEGACY_SAMPLE_REQUEST_IDS)
+    ).delete(synchronize_session=False)
+    NotificationRecord.query.filter(
+        NotificationRecord.id.in_(LEGACY_SAMPLE_NOTIF_IDS)
+    ).delete(synchronize_session=False)
 
-    def ensure_student(sid: str, reg_no: str, name: str, tamil_name: str, dept: str, sec: str) -> Student:
-        if sid not in students_by_id:
-            st = Student(id=sid, reg_no=reg_no, name=name, tamil_name=tamil_name, department=dept, section=sec)
-            students_by_id[sid] = st
-            db.session.add(st)
-        return students_by_id[sid]
+    # 4. Remove untouched sample departments only if they still match default seed signature
+    for code, default_name in [("BCA", "Computer Applications (BCA)"), ("CS", "Computer Science (CS)")]:
+        dept = Department.query.filter_by(code=code, name=default_name).first()
+        if dept and not dept.department_email and not dept.assigned_hod:
+            # Keep user-customized departments; remove only untouched seed ones
+            db.session.delete(dept)
 
-    # Build III BCA A (45) & III BCA B (40)
-    merged_ids: list[str] = []
-    for i in range(1, 46):
-        en, ta = TAMIL_PAIRS[(i - 1) % len(TAMIL_PAIRS)]
-        sid = f"III-BCA-A-{i}"
-        ensure_student(sid, f"23BCA{i:03d}", en if i <= len(TAMIL_PAIRS) else f"{en} {i}", ta, "BCA", "A")
-        merged_ids.append(sid)
-    for i in range(1, 41):
-        en, ta = TAMIL_PAIRS[(i + 5) % len(TAMIL_PAIRS)]
-        sid = f"III-BCA-B-{i}"
-        ensure_student(sid, f"23BCB{i:03d}", en if i <= len(TAMIL_PAIRS) else f"{en} {i}", ta, "BCA", "B")
-        merged_ids.append(sid)
-
-    ii_bca_a_ids: list[str] = []
-    for i in range(1, 43):
-        en, ta = TAMIL_PAIRS[(i - 1) % len(TAMIL_PAIRS)]
-        sid = f"II-BCA-A-{i}"
-        ensure_student(sid, f"24BCA{i:03d}", en if i <= len(TAMIL_PAIRS) else f"{en} {i}", ta, "BCA", "A")
-        ii_bca_a_ids.append(sid)
-
-    i_cs_a_ids: list[str] = []
-    for i in range(1, 39):
-        en, ta = TAMIL_PAIRS[(i - 1) % len(TAMIL_PAIRS)]
-        sid = f"I-CS-A-{i}"
-        ensure_student(sid, f"25CSA{i:03d}", en if i <= len(TAMIL_PAIRS) else f"{en} {i}", ta, "CS", "A")
-        i_cs_a_ids.append(sid)
-
-    ii_cs_b_ids: list[str] = []
-    for i in range(1, 41):
-        en, ta = TAMIL_PAIRS[(i - 1) % len(TAMIL_PAIRS)]
-        sid = f"II-CS-B-{i}"
-        ensure_student(sid, f"24CSB{i:03d}", en if i <= len(TAMIL_PAIRS) else f"{en} {i}", ta, "CS", "B")
-        ii_cs_b_ids.append(sid)
-
-    sessions_spec = [
-        (
-            SessionRecord(
-                id="S-DO4-P1",
-                period=1,
-                time_range="09:00 – 09:50",
-                start_time="09:00 AM",
-                class_title="II BCA · A",
-                subject="Data Structures",
-                faculty_name="Dr. Kavitha Sundaram",
-                room="Room 204",
-                department="BCA",
-                sections_csv="A",
-                is_mandatory=True,
-            ),
-            ii_bca_a_ids,
-        ),
-        (
-            SessionRecord(
-                id="S-DO4-P2",
-                period=2,
-                time_range="09:55 – 10:45",
-                start_time="09:55 AM",
-                class_title="III BCA · A + B",
-                subject="Machine Learning",
-                faculty_name="Dr. Kavitha Sundaram",
-                room="Seminar Hall",
-                department="BCA",
-                sections_csv="A,B",
-                is_combined=True,
-                topic="Decision Trees & Entropy",
-            ),
-            merged_ids,
-        ),
-        (
-            SessionRecord(
-                id="S-DO4-P3",
-                period=3,
-                time_range="11:00 – 11:50",
-                start_time="11:00 AM",
-                class_title="I CS · A",
-                subject="Discrete Mathematics",
-                faculty_name="Prof. Arunachalam V",
-                room="Lab 2",
-                department="CS",
-                sections_csv="A",
-                is_substitute=True,
-            ),
-            i_cs_a_ids,
-        ),
-        (
-            SessionRecord(
-                id="S-DO4-P4",
-                period=4,
-                time_range="12:00 – 12:50",
-                start_time="12:00 PM",
-                class_title="III BCA · A",
-                subject="Cloud Computing Lab",
-                faculty_name="Dr. Kavitha Sundaram",
-                room="Cloud Lab",
-                department="BCA",
-                sections_csv="A",
-            ),
-            merged_ids[:45],
-        ),
-        (
-            SessionRecord(
-                id="S-DO4-P5",
-                period=5,
-                time_range="02:00 – 02:50",
-                start_time="02:00 PM",
-                class_title="II CS · B",
-                subject="Placement & Soft Skills",
-                faculty_name="Dr. Kavitha Sundaram",
-                room="Auditorium",
-                department="CS",
-                sections_csv="B",
-                activity_type="Placement",
-            ),
-            ii_cs_b_ids,
-        ),
-    ]
-
-    for sess, st_ids in sessions_spec:
-        db.session.add(sess)
-        db.session.flush()
-        for sid in st_ids:
-            db.session.add(SessionRosterLink(session_id=sess.id, student_id=sid, mark="unmarked"))
-
-    db.session.add_all([
-        AttendanceRequestRecord(
-            id="REQ-101",
-            req_type="Attendance Correction",
-            date_label="26 Dec 2026",
-            period_label="Period III · Machine Learning",
-            applicant_name="Arjun Karthik (23BCA014)",
-            department="BCA",
-            reason="Was marked absent during seminar roll call while presenting project demo.",
-            has_attachment=True,
-            status="Pending DC",
-            timeline_json=json.dumps(["Submitted 26 Dec 02:14 PM · Waiting DC verification"]),
-        ),
-        AttendanceRequestRecord(
-            id="REQ-102",
-            req_type="On-Duty (OD)",
-            date_label="22 Dec 2026",
-            period_label="Full Day (I–V)",
-            applicant_name="Divya Bharathi (23BCA008)",
-            department="BCA",
-            reason="Inter-collegiate Hackathon participation at Anna University.",
-            has_attachment=True,
-            status="Verified (Pending DA)",
-            timeline_json=json.dumps([
-                "Submitted 21 Dec 11:00 AM",
-                "DC verified certificate 22 Dec 09:30 AM · Waiting HOD approval",
-            ]),
-        ),
-        AttendanceRequestRecord(
-            id="REQ-103",
-            req_type="Late Exemption",
-            date_label="19 Dec 2026",
-            period_label="Morning Arrival (09:34 AM)",
-            applicant_name="Surya Prakash (23BCA021)",
-            department="BCA",
-            reason="College bus route #4 delayed due to roadblock near Guindy.",
-            has_attachment=False,
-            status="Approved",
-            decision_note="Transport office confirmed 15-min bus delay.",
-            timeline_json=json.dumps([
-                "Submitted 19 Dec 10:15 AM",
-                "DC verified delay log",
-                "HOD approved exemption · Late triple count recalculated",
-            ]),
-        ),
-    ])
-
-    db.session.add_all([
-        NotificationRecord(
-            id="N1",
-            title="Pending Period I register",
-            body="II BCA · A (Data Structures) requires mandatory daily submission.",
-            time_label="09:50 AM",
-            is_today=True,
-            unread=True,
-            tag="Mandatory",
-        ),
-        NotificationRecord(
-            id="N2",
-            title="Substitute session assigned",
-            body="Period III · I CS · A Discrete Mathematics in Lab 2.",
-            time_label="08:40 AM",
-            is_today=True,
-            unread=True,
-            tag="Substitute",
-        ),
-        NotificationRecord(
-            id="N3",
-            title="Working Saturday confirmation needed",
-            body="Principal confirmation advances common Day Order V → VI once.",
-            time_label="Yesterday",
-            is_today=False,
-            unread=False,
-            tag="Calendar",
-        ),
-    ])
-
-    db.session.add_all([
-        AuditEvent(message="09:12 AM · Calendar check: Day Order IV active (Asia/Kolkata)", actor="system"),
-        AuditEvent(message="09:00 AM · Period I register opened for II BCA · A", actor="system"),
-        AuditEvent(message="Yesterday · Database initialized with fictional demo seed", actor="system"),
-    ])
+    # 5. Remove seeded sample audit text lines
+    for phrase in (
+        "Database initialized with fictional demo seed",
+        "Period I register opened for II BCA",
+        "Calendar check: Day Order IV active",
+    ):
+        AuditEvent.query.filter(AuditEvent.message.like(f"%{phrase}%")).delete(synchronize_session=False)
 
     db.session.commit()
+
+
+def seed_database() -> None:
+    """Clean out sample data, keep Super admin & real user records, ensure CalendarState exists."""
+    ensure_super_admin_only()
+    clear_legacy_sample_data()
+    if CalendarState.query.first() is None:
+        db.session.add(
+            CalendarState(
+                college_date_label="Tue, 29 Dec 2026",
+                current_day_order=1,
+                working_saturday_confirmed=False,
+            )
+        )
+        db.session.commit()

@@ -197,7 +197,7 @@ class AttenixController extends ChangeNotifier {
       lastSyncLabel = (data['last_sync_label'] as String?) ?? lastSyncLabel;
 
       final deptsRaw = data['departments'] as List<dynamic>?;
-      if (deptsRaw != null && deptsRaw.isNotEmpty) {
+      if (deptsRaw != null) {
         departments = deptsRaw.map((e) {
           final m = e as Map<String, dynamic>;
           return DepartmentSummary(
@@ -220,7 +220,7 @@ class AttenixController extends ChangeNotifier {
       }
 
       final usersRaw = data['users'] as List<dynamic>?;
-      if (usersRaw != null && usersRaw.isNotEmpty) {
+      if (usersRaw != null) {
         accounts = usersRaw.map((e) {
           final m = e as Map<String, dynamic>;
           return ManagedAccount(
@@ -244,7 +244,7 @@ class AttenixController extends ChangeNotifier {
       }
 
       final studentsRaw = data['students'] as List<dynamic>?;
-      if (studentsRaw != null && studentsRaw.isNotEmpty) {
+      if (studentsRaw != null) {
         allStudents = studentsRaw.map((e) {
           final m = e as Map<String, dynamic>;
           return StudentRosterItem(
@@ -269,7 +269,7 @@ class AttenixController extends ChangeNotifier {
       }
 
       final sessRaw = data['sessions'] as List<dynamic>?;
-      if (sessRaw != null && sessRaw.isNotEmpty) {
+      if (sessRaw != null) {
         sessions = sessRaw.map((e) {
           final m = e as Map<String, dynamic>;
           final rosterRaw = (m['roster'] as List<dynamic>?) ?? const [];
@@ -412,8 +412,27 @@ class AttenixController extends ChangeNotifier {
     notifyListeners();
   }
 
-  SessionModel get activeSession =>
-      sessions.firstWhere((e) => e.period == selectedPeriod, orElse: () => sessions.first);
+  SessionModel? get activeSession {
+    if (sessions.isEmpty) return null;
+    return sessions.firstWhere((e) => e.period == selectedPeriod, orElse: () => sessions.first);
+  }
+
+  void updateDayOrder(int order, {String? dateLabel}) {
+    if (order < 1 || order > 6) return;
+    currentDayOrder = order;
+    if (dateLabel != null && dateLabel.trim().isNotEmpty) {
+      todayDateLabel = dateLabel.trim();
+    }
+    auditEvents.insert(0, 'Calendar updated: $todayDateLabel · Day Order $order');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/calendar/day-order', {
+        'current_day_order': order,
+        'college_date_label': todayDateLabel,
+        'actor_role': activeRole.name,
+      });
+    }
+  }
 
   int get pendingFirstPeriodCount => sessions
       .where((e) => e.isMandatory && e.submissionState != SubmissionState.submitted && e.submissionState != SubmissionState.locked)
@@ -942,264 +961,13 @@ class AttenixController extends ChangeNotifier {
   }
 
   void _seed() {
-    final tamilNames = [
-      ('Arjun Karthik', 'அர்ஜுன் கார்த்திக்'),
-      ('Divya Bharathi', 'திவ்யா பாரதி'),
-      ('Surya Prakash', 'சூர்யா பிரகாஷ்'),
-      ('Keerthana Devi', 'கீர்த்தனா தேவி'),
-      ('Vigneshwaran S', 'விக்னேஸ்வரன் ச'),
-      ('Nandhini R', 'நந்தினி ரா'),
-      ('Harish Kumar', 'ஹரிஷ் குமார்'),
-      ('Priyadharshini M', 'பிரியதர்ஷினி மு'),
-      ('Karthikeyan P', 'கார்த்திகேயன் பி'),
-      ('Aishwarya V', 'ஐஸ்வர்யா வெ'),
-      ('Dinesh Babu', 'தினேஷ் பாபு'),
-      ('Monisha K', 'மோனிஷா க'),
-      ('Sanjay Raj', 'சஞ்சய் ராஜ்'),
-      ('Pavithra N', 'பவித்ரா ந'),
-      ('Balaji G', 'பாலாஜி கோ'),
-      ('Revathi S', 'ரேவதி சு'),
-      ('Praveen Kumar', 'பிரவீன் குமார்'),
-      ('Swathi L', 'ஸ்வாதி ல'),
-      ('Gokulnath T', 'கோகுல்நாத் த'),
-      ('Janani M', 'ஜனனி ம'),
-    ];
-
-    List<StudentRosterItem> buildMergedRoster() {
-      final list = <StudentRosterItem>[];
-      for (int i = 1; i <= 45; i++) {
-        final pair = tamilNames[(i - 1) % tamilNames.length];
-        list.add(StudentRosterItem(
-          id: 'III-BCA-A-$i',
-          regNo: '23BCA${i.toString().padLeft(3, '0')}',
-          name: i <= tamilNames.length ? pair.$1 : '${pair.$1} $i',
-          tamilName: pair.$2,
-          section: 'A',
-        ));
-      }
-      for (int i = 1; i <= 40; i++) {
-        final pair = tamilNames[(i + 5) % tamilNames.length];
-        list.add(StudentRosterItem(
-          id: 'III-BCA-B-$i',
-          regNo: '23BCB${i.toString().padLeft(3, '0')}',
-          name: i <= tamilNames.length ? pair.$1 : '${pair.$1} $i',
-          tamilName: pair.$2,
-          section: 'B',
-        ));
-      }
-      return list;
-    }
-
-    List<StudentRosterItem> buildSingleRoster(String prefix, String sec, int count) {
-      return List.generate(count, (i) {
-        final idx = i + 1;
-        final pair = tamilNames[i % tamilNames.length];
-        return StudentRosterItem(
-          id: '$prefix-$sec-$idx',
-          regNo: '24$prefix${idx.toString().padLeft(3, '0')}',
-          name: idx <= tamilNames.length ? pair.$1 : '${pair.$1} $idx',
-          tamilName: pair.$2,
-          section: sec,
-        );
-      });
-    }
-
-    sessions = [
-      SessionModel(
-        id: 'S-DO4-P1',
-        period: 1,
-        timeRange: '09:00 – 09:50',
-        startTime: '09:00 AM',
-        classTitle: 'II BCA · A',
-        subject: 'Data Structures',
-        facultyName: 'Dr. Kavitha Sundaram',
-        room: 'Room 204',
-        isMandatory: true,
-        department: 'BCA',
-        sections: ['A'],
-        roster: buildSingleRoster('II-BCA', 'A', 42),
-        submissionState: SubmissionState.notStarted,
-      ),
-      SessionModel(
-        id: 'S-DO4-P2',
-        period: 2,
-        timeRange: '09:55 – 10:45',
-        startTime: '09:55 AM',
-        classTitle: 'III BCA · A + B',
-        subject: 'Machine Learning',
-        facultyName: 'Dr. Kavitha Sundaram',
-        room: 'Seminar Hall',
-        isCombined: true,
-        department: 'BCA',
-        sections: ['A', 'B'],
-        roster: buildMergedRoster(),
-        topic: 'Decision Trees & Entropy',
-        submissionState: SubmissionState.notStarted,
-      ),
-      SessionModel(
-        id: 'S-DO4-P3',
-        period: 3,
-        timeRange: '11:00 – 11:50',
-        startTime: '11:00 AM',
-        classTitle: 'I CS · A',
-        subject: 'Discrete Mathematics',
-        facultyName: 'Prof. Arunachalam V',
-        room: 'Lab 2',
-        isSubstitute: true,
-        department: 'CS',
-        sections: ['A'],
-        roster: buildSingleRoster('I-CS', 'A', 38),
-        submissionState: SubmissionState.notStarted,
-      ),
-      SessionModel(
-        id: 'S-DO4-P4',
-        period: 4,
-        timeRange: '12:00 – 12:50',
-        startTime: '12:00 PM',
-        classTitle: 'III BCA · A',
-        subject: 'Cloud Computing Lab',
-        facultyName: 'Dr. Kavitha Sundaram',
-        room: 'Cloud Lab',
-        department: 'BCA',
-        sections: ['A'],
-        roster: buildSingleRoster('III-BCA', 'A', 45),
-        submissionState: SubmissionState.notStarted,
-      ),
-      SessionModel(
-        id: 'S-DO4-P5',
-        period: 5,
-        timeRange: '02:00 – 02:50',
-        startTime: '02:00 PM',
-        classTitle: 'II CS · B',
-        subject: 'Placement & Soft Skills',
-        facultyName: 'Dr. Kavitha Sundaram',
-        room: 'Auditorium',
-        department: 'CS',
-        sections: ['B'],
-        activityType: 'Placement',
-        roster: buildSingleRoster('II-CS', 'B', 40),
-        submissionState: SubmissionState.notStarted,
-      ),
-    ];
-
-    requests = [
-      AttendanceRequest(
-        id: 'REQ-101',
-        type: 'Attendance Correction',
-        date: '26 Dec 2026',
-        periodLabel: 'Period III · Machine Learning',
-        applicantName: 'Arjun Karthik (23BCA014)',
-        department: 'BCA',
-        reason: 'Was marked absent during seminar roll call while presenting project demo.',
-        hasAttachment: true,
-        status: 'Pending DC',
-        timeline: ['Submitted 26 Dec 02:14 PM · Waiting DC verification'],
-      ),
-      AttendanceRequest(
-        id: 'REQ-102',
-        type: 'On-Duty (OD)',
-        date: '22 Dec 2026',
-        periodLabel: 'Full Day (I–V)',
-        applicantName: 'Divya Bharathi (23BCA008)',
-        department: 'BCA',
-        reason: 'Inter-collegiate Hackathon participation at Anna University.',
-        hasAttachment: true,
-        status: 'Verified (Pending DA)',
-        timeline: [
-          'Submitted 21 Dec 11:00 AM',
-          'DC verified certificate 22 Dec 09:30 AM · Waiting HOD approval',
-        ],
-      ),
-      AttendanceRequest(
-        id: 'REQ-103',
-        type: 'Late Exemption',
-        date: '19 Dec 2026',
-        periodLabel: 'Morning Arrival (09:34 AM)',
-        applicantName: 'Surya Prakash (23BCA021)',
-        department: 'BCA',
-        reason: 'College bus route #4 delayed due to roadblock near Guindy.',
-        hasAttachment: false,
-        status: 'Approved',
-        decisionNote: 'Transport office confirmed 15-min bus delay.',
-        timeline: [
-          'Submitted 19 Dec 10:15 AM',
-          'DC verified delay log',
-          'HOD approved exemption · Late triple count recalculated',
-        ],
-      ),
-    ];
-
-    notifications = [
-      NotificationItem(
-        id: 'N1',
-        title: 'Pending Period I register',
-        body: 'II BCA · A (Data Structures) requires mandatory daily submission.',
-        timeLabel: '09:50 AM',
-        isToday: true,
-        unread: true,
-        tag: 'Mandatory',
-      ),
-      NotificationItem(
-        id: 'N2',
-        title: 'Substitute session assigned',
-        body: 'Period III · I CS · A Discrete Mathematics in Lab 2.',
-        timeLabel: '08:40 AM',
-        isToday: true,
-        unread: true,
-        tag: 'Substitute',
-      ),
-      NotificationItem(
-        id: 'N3',
-        title: 'Working Saturday confirmation needed',
-        body: 'Principal confirmation advances common Day Order V → VI once.',
-        timeLabel: 'Yesterday',
-        isToday: false,
-        unread: false,
-        tag: 'Calendar',
-      ),
-    ];
-
-    studentSubjects = const [
-      SubjectCoverage(code: 'BCA301', name: 'Machine Learning', attended: 27, recorded: 30, conducted: 38),
-      SubjectCoverage(code: 'BCA302', name: 'Cloud Computing', attended: 25, recorded: 28, conducted: 30),
-      SubjectCoverage(code: 'BCA303', name: 'Compiler Design', attended: 22, recorded: 24, conducted: 26),
-      SubjectCoverage(code: 'BCA304', name: 'Tamil (தமிழ்)', attended: 18, recorded: 18, conducted: 20),
-      SubjectCoverage(code: 'BCA305', name: 'Statistics', attended: 16, recorded: 20, conducted: 24),
-    ];
-
-    departments = [
-      DepartmentSummary(
-        code: 'BCA',
-        name: 'Computer Applications (BCA)',
-        programmeName: 'B.C.A.',
-        degreeType: 'UG',
-        courseDuration: '3 Years',
-        numSemesters: 6,
-        sections: 6,
-        departmentEmail: 'bca@college.edu',
-        assignedHod: 'Dr. Senthil Kumar (HOD)',
-        firstPeriodSubmitted: 4,
-        firstPeriodTotal: 6,
-        confirmedPresentPct: 89,
-        pendingRequests: 5,
-      ),
-      DepartmentSummary(
-        code: 'CS',
-        name: 'Computer Science (CS)',
-        programmeName: 'B.Sc. Computer Science',
-        degreeType: 'UG',
-        courseDuration: '3 Years',
-        numSemesters: 6,
-        sections: 6,
-        departmentEmail: 'cs@college.edu',
-        assignedHod: '',
-        firstPeriodSubmitted: 6,
-        firstPeriodTotal: 6,
-        confirmedPresentPct: 92,
-        pendingRequests: 2,
-      ),
-    ];
-
+    sessions = [];
+    requests = [];
+    notifications = [];
+    studentSubjects = [];
+    departments = [];
+    allStudents = [];
+    auditEvents = [];
     accounts = [
       ManagedAccount(
         id: 1,
@@ -1211,19 +979,6 @@ class AttenixController extends ChangeNotifier {
         activeRole: 'superAdmin',
         department: 'Platform Ops',
       ),
-    ];
-
-    allStudents = [
-      StudentRosterItem(id: 'III-BCA-A-24001', regNo: '24001', name: 'Ahmed', tamilName: 'அஹ்மத்', department: 'BCA', year: 'III', section: 'A', dob: '20-02-2007'),
-      StudentRosterItem(id: 'III-BCA-B-24002', regNo: '24002', name: 'Akash', tamilName: 'ஆகாஷ்', department: 'BCA', year: 'III', section: 'B', dob: '15-04-2007'),
-      ...sessions[1].roster.take(10),
-    ];
-
-    auditEvents = [
-      '09:12 AM · Calendar check: Day Order IV active (Asia/Kolkata)',
-      '09:00 AM · Period I register opened for II BCA · A',
-      'Yesterday · Restore test verified in isolation (120 registers, 14 attachments)',
-      'Yesterday · External teacher access denied for unrelated section II-CS-B (logged)',
     ];
   }
 }

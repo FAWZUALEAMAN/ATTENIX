@@ -64,16 +64,16 @@ class _AdminShellState extends State<AdminShell> {
       destinations = const [
         NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Overview'),
         NavigationDestination(icon: Icon(Icons.grid_view_outlined), label: 'Classes'),
-        NavigationDestination(icon: Icon(Icons.manage_accounts_outlined), label: 'Accounts'),
+        NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Calendar'),
         NavigationDestination(icon: Icon(Icons.rule_folder_outlined), label: 'Reviews'),
         NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'More'),
       ];
       pages = [
         _AdminOverviewTab(controller: c),
         _TimetableEditorTab(controller: c),
-        _AccountsTab(controller: c),
+        _CalendarTab(controller: c),
         _ReviewsTab(controller: c),
-        ProfileTab(controller: c),
+        _AdminMoreTab(controller: c),
       ];
     }
 
@@ -318,35 +318,130 @@ class _CalendarTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    final canConfirmSat = c.activeRole == UserRole.principal || c.activeRole == UserRole.superAdmin;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('Academic calendar controls', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        const Card(
-          child: ListTile(
-            title: Text('Fri 02 Jan · Day Order V', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('Confirmed working day'),
-            trailing: DayOrderBadge(dayOrder: 5, compact: true),
+        Row(
+          children: [
+            Text('Academic calendar', style: Theme.of(context).textTheme.titleMedium),
+            const Spacer(),
+            DayOrderBadge(dayOrder: c.currentDayOrder, compact: true),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text('Current date: ${c.todayDateLabel}', style: Theme.of(context).textTheme.bodyMedium),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Set active Day Order (I – VI)', style: Theme.of(context).textTheme.labelLarge),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: List.generate(6, (idx) {
+                    final order = idx + 1;
+                    const roman = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+                    final selected = c.currentDayOrder == order;
+                    return ChoiceChip(
+                      label: Text('Day ${roman[idx]}', style: TextStyle(fontWeight: FontWeight.w700, color: selected ? AttenixColors.ink : null)),
+                      selected: selected,
+                      selectedColor: AttenixColors.mint,
+                      onSelected: (_) => c.updateDayOrder(order),
+                    );
+                  }),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Card(
           child: ListTile(
-            title: const Text('Sat 03 Jan · Working Saturday', style: TextStyle(fontWeight: FontWeight.w700)),
+            leading: const Icon(Icons.event_available_outlined, color: AttenixColors.late),
+            title: const Text('Working Saturday status', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text(c.workingSaturdayConfirmed
-                ? 'Confirmed by Principal · Advances common order to VI once'
+                ? 'Confirmed · Advances common order once (V → VI; Monday → I)'
                 : 'Provisional · Only Principal confirmation advances common order'),
-            trailing: DayOrderBadge(dayOrder: 6, provisional: !c.workingSaturdayConfirmed, compact: true),
+            trailing: c.workingSaturdayConfirmed
+                ? const StatusChip(label: 'Confirmed', icon: Icons.check_circle_rounded, color: AttenixColors.present)
+                : (canConfirmSat
+                    ? ElevatedButton(
+                        onPressed: c.confirmWorkingSaturday,
+                        style: ElevatedButton.styleFrom(minimumSize: const Size(64, 38)),
+                        child: const Text('Confirm'),
+                      )
+                    : const StatusChip(label: 'Provisional', icon: Icons.schedule_rounded, color: AttenixColors.late, outlined: true)),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         const Card(
-          child: ListTile(
-            title: Text('Mon 05 Jan · Next Working Day', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('Advances to Day Order I after confirmed Saturday VI'),
-            trailing: DayOrderBadge(dayOrder: 1, compact: true),
+          child: Padding(
+            padding: EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Rotation rules', style: TextStyle(fontWeight: FontWeight.w700)),
+                SizedBox(height: 4),
+                Text('• Monday–Friday advance Day Order I → VI once per confirmed working date.', style: TextStyle(fontSize: 13)),
+                SizedBox(height: 2),
+                Text('• Institutional holidays pause rotation.', style: TextStyle(fontSize: 13)),
+                SizedBox(height: 2),
+                Text('• Department closures exclude affected classes without pausing the common order.', style: TextStyle(fontSize: 13)),
+              ],
+            ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AdminMoreTab extends StatelessWidget {
+  final AttenixController controller;
+  const _AdminMoreTab({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.manage_accounts_outlined, color: AttenixColors.indigo),
+            title: const Text('Accounts & roles', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('Manage faculty accounts, appoint DC, or approve proposals'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Accounts & roles')),
+                  body: _AccountsTab(controller: c),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.shield_outlined, color: AttenixColors.indigo),
+            title: const Text('Permission matrix', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('View creation, approval & disablement hierarchy'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => showPermissionMatrixSheet(context),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 520,
+          child: ProfileTab(controller: c),
         ),
       ],
     );
@@ -367,7 +462,7 @@ class _TimetableEditorTab extends StatelessWidget {
       children: [
         Row(
           children: [
-            Text('Classes & sessions', style: Theme.of(context).textTheme.titleMedium),
+            Text('Classes & sessions (${c.sessions.length})', style: Theme.of(context).textTheme.titleMedium),
             const Spacer(),
             if (canCreateClass)
               ElevatedButton.icon(
@@ -379,6 +474,32 @@ class _TimetableEditorTab extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
+        if (c.sessions.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                children: [
+                  const Icon(Icons.class_outlined, size: 30, color: AttenixColors.mutedInk),
+                  const SizedBox(height: 6),
+                  const Text('No classes or sessions yet', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(
+                    canCreateClass ? 'Tap below to create your first class session.' : 'Waiting for HOD / DC to schedule classes.',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  if (canCreateClass) ...[
+                    const SizedBox(height: 10),
+                    ElevatedButton.icon(
+                      onPressed: () => showSessionSheet(context, c),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add first class / session'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ...c.sessions.map((s) => Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: ListTile(

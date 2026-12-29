@@ -528,6 +528,33 @@ def create_app():
         db.session.commit()
         return jsonify({"working_saturday_confirmed": True})
 
+    @api_bp.route("/calendar/day-order", methods=["POST"])
+    def update_day_order():
+        cal = CalendarState.query.first()
+        if not cal:
+            cal = CalendarState()
+            db.session.add(cal)
+        data = request.get_json(silent=True) or {}
+        if "current_day_order" in data:
+            order = int(data["current_day_order"])
+            if 1 <= order <= 6:
+                cal.current_day_order = order
+        if "college_date_label" in data and str(data["college_date_label"]).strip():
+            cal.college_date_label = str(data["college_date_label"]).strip()
+        if "working_saturday_confirmed" in data:
+            cal.working_saturday_confirmed = bool(data["working_saturday_confirmed"])
+        cal.updated_at_utc = datetime.now(timezone.utc)
+        db.session.add(AuditEvent(
+            message=f"{_format_ist_now()} · Calendar updated: {cal.college_date_label} · Day Order {cal.current_day_order}",
+            actor=str(data.get("actor_role") or "principal"),
+        ))
+        db.session.commit()
+        return jsonify({
+            "college_date_label": cal.college_date_label,
+            "current_day_order": cal.current_day_order,
+            "working_saturday_confirmed": cal.working_saturday_confirmed,
+        })
+
     @api_bp.route("/requests", methods=["GET", "POST"])
     def requests_route():
         if request.method == "GET":

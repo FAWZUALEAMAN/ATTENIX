@@ -168,11 +168,27 @@ class _FacultyTodayTab extends StatelessWidget {
           onSelect: c.selectPeriod,
         ),
         const SizedBox(height: 16),
-        HeroSessionCard(
-          session: active,
-          actionLabel: _actionLabelFor(active),
-          onAction: () => _openRegister(context, active),
-        ),
+        if (active == null)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  Icon(Icons.event_busy_outlined, size: 32, color: AttenixColors.mutedInk),
+                  SizedBox(height: 8),
+                  Text('No classes scheduled yet', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  SizedBox(height: 4),
+                  Text('Ask your HOD or DC to add classes & sessions.', style: TextStyle(color: AttenixColors.mutedInk, fontSize: 13)),
+                ],
+              ),
+            ),
+          )
+        else
+          HeroSessionCard(
+            session: active,
+            actionLabel: _actionLabelFor(active),
+            onAction: () => _openRegister(context, active),
+          ),
         if (pendingMandatory.isNotEmpty) ...[
           const SizedBox(height: 16),
           Card(

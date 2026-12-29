@@ -78,12 +78,14 @@ class PeriodStrip extends StatelessWidget {
     return Row(
       children: List.generate(5, (idx) {
         final period = idx + 1;
-        final session = sessions.firstWhere((e) => e.period == period);
+        final matches = sessions.where((e) => e.period == period);
+        final session = matches.isEmpty ? null : matches.first;
         final isSelected = period == selectedPeriod;
-        final submitted = session.submissionState == SubmissionState.submitted ||
-            session.submissionState == SubmissionState.locked;
-        final queued = session.submissionState == SubmissionState.queuedOffline;
-        final needsAttention = session.isMandatory && !submitted && !queued;
+        final submitted = session != null &&
+            (session.submissionState == SubmissionState.submitted ||
+                session.submissionState == SubmissionState.locked);
+        final queued = session != null && session.submissionState == SubmissionState.queuedOffline;
+        final needsAttention = session != null && session.isMandatory && !submitted && !queued;
 
         final bg = isSelected
             ? AttenixColors.mint
@@ -141,7 +143,7 @@ class PeriodStrip extends StatelessWidget {
                         Icon(Icons.cloud_upload_outlined, size: 13, color: isSelected ? AttenixColors.ink : AttenixColors.late)
                       else if (needsAttention)
                         Icon(Icons.priority_high_rounded, size: 13, color: isSelected ? AttenixColors.ink : AttenixColors.absent)
-                      else
+                      else if (session != null)
                         Text(
                           session.startTime.split(' ').first,
                           style: TextStyle(
@@ -149,6 +151,15 @@ class PeriodStrip extends StatelessWidget {
                             fontWeight: FontWeight.w600,
                             color: isSelected ? AttenixColors.ink.withValues(alpha: 0.8) : (isDark ? AttenixColors.darkMutedText : AttenixColors.mutedInk),
                             fontFeatures: AttenixTheme.tabular,
+                          ),
+                        )
+                      else
+                        Text(
+                          '—',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected ? AttenixColors.ink.withValues(alpha: 0.65) : (isDark ? AttenixColors.darkMutedText : AttenixColors.mutedInk),
                           ),
                         ),
                     ],
