@@ -41,71 +41,56 @@ TAMIL_PAIRS = [
 ]
 
 
+LEGACY_SAMPLE_IDENTIFIERS = [
+    "kavitha.s@college.edu",
+    "arjun.23bca014@college.edu",
+    "meena.dc@college.edu",
+    "senthil.hod@college.edu",
+    "principal@college.edu",
+    "admin@college.edu",
+]
+
+
+def ensure_super_admin_only() -> None:
+    """Remove all legacy sample accounts and ensure only 'Super admin' exists."""
+    import os
+
+    # Remove previously seeded sample accounts from live Neon DB
+    User.query.filter(User.identifier.in_(LEGACY_SAMPLE_IDENTIFIERS)).delete(synchronize_session=False)
+
+    sa_pw = os.getenv("SUPER_ADMIN_PASSWORD") or "SuperAdmin01#"
+    existing = User.query.filter_by(identifier="super admin").first()
+    if existing is None:
+        db.session.add(
+            User(
+                identifier="super admin",
+                employee_id="SA001",
+                full_name="Super admin",
+                tamil_name="சூப்பர் அட்மின்",
+                designation="Super Admin",
+                employment_status="Permanent",
+                approval_status="Approved",
+                password_hash=generate_password_hash(sa_pw),
+                roles="superAdmin",
+                active_role="superAdmin",
+                department="Platform Ops",
+                is_active=True,
+            )
+        )
+    else:
+        existing.full_name = "Super admin"
+        existing.password_hash = generate_password_hash(sa_pw)
+        existing.roles = "superAdmin"
+        existing.active_role = "superAdmin"
+        existing.is_active = True
+    db.session.commit()
+
+
 def seed_database() -> None:
-    """Populate initial fictional records only if tables are empty."""
-    if User.query.first() is not None:
+    """Populate initial institutional structure only if empty; keep only Super admin account."""
+    ensure_super_admin_only()
+    if Department.query.first() is not None:
         return
-
-    demo_pw = generate_password_hash("DemoPass@2026")
-    all_roles = "faculty,departmentCoordinator,departmentAdmin,principal,student,superAdmin"
-
-    users = [
-        User(
-            identifier="kavitha.s@college.edu",
-            full_name="Dr. Kavitha Sundaram",
-            tamil_name="முனைவர் கவிதா சுந்தரம்",
-            password_hash=demo_pw,
-            roles=all_roles,
-            active_role="faculty",
-            department="BCA",
-        ),
-        User(
-            identifier="arjun.23bca014@college.edu",
-            full_name="Arjun Karthik (23BCA014)",
-            tamil_name="அர்ஜுன் கார்த்திக்",
-            password_hash=demo_pw,
-            roles="student",
-            active_role="student",
-            department="BCA",
-        ),
-        User(
-            identifier="meena.dc@college.edu",
-            full_name="Prof. Meena Ramesh",
-            tamil_name="பேராசிரியர் மீனா ரமேஷ்",
-            password_hash=demo_pw,
-            roles="departmentCoordinator,faculty",
-            active_role="departmentCoordinator",
-            department="BCA",
-        ),
-        User(
-            identifier="senthil.hod@college.edu",
-            full_name="Dr. Senthil Kumar (HOD)",
-            tamil_name="முனைவர் செந்தில் குமார்",
-            password_hash=demo_pw,
-            roles="departmentAdmin,faculty",
-            active_role="departmentAdmin",
-            department="BCA",
-        ),
-        User(
-            identifier="principal@college.edu",
-            full_name="Dr. Lakshmi Narayanan",
-            tamil_name="முனைவர் லட்சுமி நாராயணன்",
-            password_hash=demo_pw,
-            roles="principal,departmentAdmin,faculty",
-            active_role="principal",
-            department="All Departments",
-        ),
-        User(
-            identifier="admin@college.edu",
-            full_name="System Administrator",
-            tamil_name="அமைப்பு நிர்வாகி",
-            password_hash=demo_pw,
-            roles="superAdmin",
-            active_role="superAdmin",
-            department="Platform Ops",
-        ),
-    ]
-    db.session.add_all(users)
 
     db.session.add_all([
         Department(

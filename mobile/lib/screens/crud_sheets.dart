@@ -265,7 +265,7 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
                       mobileNumber: mobileCtrl.text.trim(),
                       dateOfJoining: dojCtrl.text.trim(),
                       employmentStatus: empStatus,
-                      activeRole: 'faculty',
+                      activeRole: c.activeRole == UserRole.superAdmin ? 'principal' : 'faculty',
                       department: deptCtrl.text.trim(),
                       isActive: accStatus == 'Active',
                     ));

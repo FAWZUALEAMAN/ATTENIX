@@ -471,6 +471,7 @@ class _AccountsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final canAddFaculty = AttenixPermissions.canCreate('add_faculty', c.activeRole);
+    final isSa = c.activeRole == UserRole.superAdmin;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -478,7 +479,14 @@ class _AccountsTab extends StatelessWidget {
           children: [
             Text('Accounts & roles', style: Theme.of(context).textTheme.titleMedium),
             const Spacer(),
-            if (canAddFaculty)
+            if (isSa)
+              ElevatedButton.icon(
+                onPressed: () => showFacultySheet(context, c),
+                style: ElevatedButton.styleFrom(minimumSize: const Size(48, 38)),
+                icon: const Icon(Icons.person_add_outlined, size: 18),
+                label: const Text('Add Principal'),
+              )
+            else if (canAddFaculty)
               ElevatedButton.icon(
                 onPressed: () => showFacultySheet(context, c),
                 style: ElevatedButton.styleFrom(minimumSize: const Size(48, 38)),

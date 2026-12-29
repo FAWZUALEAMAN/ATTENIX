@@ -817,7 +817,9 @@ def create_app():
         target_role = str(data.get("active_role") or "faculty")
         action = "appoint_principal" if target_role == "principal" else "add_faculty"
         perm = check_creation_permission(action, actor_role)
-        if perm == "deny":
+        if actor_role == "superAdmin" and target_role == "principal":
+            pass
+        elif perm == "deny":
             return jsonify({"error": "permission_denied", "message": f"{actor_role} cannot create {target_role} accounts."}), 403
         approval_status = "Pending HOD Approval" if perm == "approval_required" else "Approved"
 

@@ -126,30 +126,52 @@ class AttenixController extends ChangeNotifier {
     }
   }
 
-  Future<void> signInWithCredentials(String identifier, String password, UserRole fallbackRole) async {
-    signInAs(fallbackRole, identifier: identifier);
-    if (isOffline) return;
+  Future<String?> signInWithCredentials(String identifier, String password, UserRole fallbackRole) async {
+    final trimmedId = identifier.trim();
+    if (trimmedId.isEmpty || password.isEmpty) {
+      return 'Please enter both username and password.';
+    }
+    if (isOffline) {
+      return 'Connect to the internet to verify your account credentials.';
+    }
 
     final res = await api.postJson('/auth/login', {
-      'identifier': identifier.trim(),
+      'identifier': trimmedId,
       'password': password,
     });
-    if (res != null && res['_statusCode'] == 200) {
-      api.authToken = res['access_token'] as String?;
-      final user = res['user'] as Map<String, dynamic>?;
-      if (user != null) {
-        userDisplayName = (user['full_name'] as String?) ?? userDisplayName;
-        activeDepartment = (user['department'] as String?) ?? activeDepartment;
-        final roles = (user['roles'] as List<dynamic>?)?.map((e) => _parseRole('$e')).toList();
-        if (roles != null && roles.isNotEmpty) {
-          authorizedRoles = roles;
-        }
-      }
-      apiConnected = true;
-      apiStatusLabel = 'Live · attenix.onrender.com';
+    if (res == null) {
+      apiConnected = false;
+      apiStatusLabel = 'Server unreachable';
       notifyListeners();
+      return 'Could not reach server. Please try again.';
     }
+    if (res['_statusCode'] == 401) {
+      return (res['message'] as String?) ?? 'Invalid username or password.';
+    }
+    if (res['_statusCode'] != 200) {
+      return (res['message'] as String?) ?? 'Sign-in failed (${res['_statusCode']}).';
+    }
+
+    api.authToken = res['access_token'] as String?;
+    final user = res['user'] as Map<String, dynamic>?;
+    if (user != null) {
+      userDisplayName = (user['full_name'] as String?) ?? trimmedId;
+      activeDepartment = (user['department'] as String?) ?? 'Platform Ops';
+      final roles = (user['roles'] as List<dynamic>?)?.map((e) => _parseRole('$e')).toList();
+      if (roles != null && roles.isNotEmpty) {
+        authorizedRoles = roles;
+        activeRole = _parseRole('${user['active_role'] ?? roles.first.name}');
+      } else {
+        authorizedRoles = [fallbackRole];
+        activeRole = fallbackRole;
+      }
+    }
+    isSignedIn = true;
+    apiConnected = true;
+    apiStatusLabel = 'Live · attenix.onrender.com';
+    notifyListeners();
     await refreshFromServer();
+    return null;
   }
 
   Future<bool> refreshFromServer() async {
@@ -1147,11 +1169,16 @@ class AttenixController extends ChangeNotifier {
     ];
 
     accounts = [
-      ManagedAccount(id: 1, employeeId: 'FAC001', identifier: 'kavitha.s@college.edu', fullName: 'Dr. Kavitha Sundaram', designation: 'Professor', mobileNumber: '9876543210', dateOfJoining: '01-06-2020', employmentStatus: 'Permanent', activeRole: 'faculty', department: 'BCA'),
-      ManagedAccount(id: 2, employeeId: 'FAC002', identifier: 'meena.dc@college.edu', fullName: 'Prof. Meena Ramesh', designation: 'Assistant Professor', mobileNumber: '9876543211', dateOfJoining: '01-06-2022', employmentStatus: 'Permanent', activeRole: 'departmentCoordinator', department: 'BCA'),
-      ManagedAccount(id: 3, employeeId: 'FAC003', identifier: 'senthil.hod@college.edu', fullName: 'Dr. Senthil Kumar (HOD)', designation: 'Head of Department', mobileNumber: '9876543212', dateOfJoining: '01-06-2016', employmentStatus: 'Permanent', activeRole: 'departmentAdmin', department: 'BCA'),
-      ManagedAccount(id: 4, employeeId: 'PRN001', identifier: 'principal@college.edu', fullName: 'Dr. Lakshmi Narayanan', designation: 'Principal', mobileNumber: '9876543213', dateOfJoining: '01-06-2012', employmentStatus: 'Permanent', activeRole: 'principal', department: 'All Departments'),
-      ManagedAccount(id: 5, employeeId: 'SA001', identifier: 'admin@college.edu', fullName: 'System Administrator', designation: 'Platform Ops', mobileNumber: '9876543214', dateOfJoining: '01-06-2024', employmentStatus: 'Permanent', activeRole: 'superAdmin', department: 'Platform Ops'),
+      ManagedAccount(
+        id: 1,
+        employeeId: 'SA001',
+        identifier: 'super admin',
+        fullName: 'Super admin',
+        designation: 'Super Admin',
+        employmentStatus: 'Permanent',
+        activeRole: 'superAdmin',
+        department: 'Platform Ops',
+      ),
     ];
 
     allStudents = [

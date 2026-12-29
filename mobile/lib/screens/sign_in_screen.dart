@@ -12,10 +12,11 @@ class SignInScreen extends StatefulWidget {
 }
 
 class _SignInScreenState extends State<SignInScreen> {
-  final _idCtrl = TextEditingController(text: 'kavitha.s@college.edu');
-  final _pwCtrl = TextEditingController(text: 'DemoPass@2026');
+  final _idCtrl = TextEditingController(text: 'Super admin');
+  final _pwCtrl = TextEditingController();
   bool _obscure = true;
-  UserRole _selectedDemoRole = UserRole.faculty;
+  bool _loading = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -24,13 +25,30 @@ class _SignInScreenState extends State<SignInScreen> {
     super.dispose();
   }
 
+  Future<void> _submit() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final err = await widget.controller.signInWithCredentials(
+      _idCtrl.text,
+      _pwCtrl.text,
+      UserRole.superAdmin,
+    );
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _error = err;
+    });
+  }
+
   void _showForgotDialog() {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Account recovery'),
         content: const Text(
-          'Password resets are initiated via your registered institutional email or by the Super Admin recovery console. Public self-registration is disabled.',
+          'Password resets are managed by your Super Admin or institutional recovery process. Public self-registration is disabled.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
@@ -60,7 +78,10 @@ class _SignInScreenState extends State<SignInScreen> {
                     children: [
                       OutlinedButton.icon(
                         onPressed: c.toggleLanguage,
-                        style: OutlinedButton.styleFrom(minimumSize: const Size(48, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(48, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
                         icon: const Icon(Icons.translate_rounded, size: 16),
                         label: Text(c.language.name == 'en' ? 'தமிழ்' : 'English'),
                       ),
@@ -72,8 +93,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  // Full ATTENIX brand logo
+                  const SizedBox(height: 16),
                   Center(
                     child: Image.asset(
                       isDark ? 'assets/images/attenix_logo_dark.png' : 'assets/images/attenix_logo_light.png',
@@ -96,6 +116,20 @@ class _SignInScreenState extends State<SignInScreen> {
                         children: [
                           Text(s.signInTitle, style: Theme.of(context).textTheme.titleLarge),
                           const SizedBox(height: 16),
+                          if (_error != null)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AttenixColors.absentBg,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AttenixColors.absent.withValues(alpha: 0.4)),
+                              ),
+                              child: Text(
+                                _error!,
+                                style: const TextStyle(color: AttenixColors.absent, fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ),
                           TextField(
                             controller: _idCtrl,
                             keyboardType: TextInputType.emailAddress,
@@ -108,6 +142,7 @@ class _SignInScreenState extends State<SignInScreen> {
                           TextField(
                             controller: _pwCtrl,
                             obscureText: _obscure,
+                            onSubmitted: (_) => _loading ? null : _submit(),
                             decoration: InputDecoration(
                               labelText: s.passwordHint,
                               prefixIcon: const Icon(Icons.lock_outline_rounded),
@@ -127,8 +162,14 @@ class _SignInScreenState extends State<SignInScreen> {
                           ),
                           const SizedBox(height: 4),
                           ElevatedButton(
-                            onPressed: () => c.signInWithCredentials(_idCtrl.text, _pwCtrl.text, _selectedDemoRole),
-                            child: Text(s.signIn),
+                            onPressed: _loading ? null : _submit,
+                            child: _loading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : Text(s.signIn),
                           ),
                           const SizedBox(height: 12),
                           Text(
@@ -140,38 +181,9 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
                   Text(
-                    s.quickDemo,
-                    style: Theme.of(context).textTheme.labelLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: UserRole.values.map((role) {
-                      final selected = _selectedDemoRole == role;
-                      return ChoiceChip(
-                        label: Text(role.shortCode),
-                        tooltip: role.label,
-                        selected: selected,
-                        selectedColor: AttenixColors.mint,
-                        labelStyle: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: selected ? AttenixColors.ink : null,
-                        ),
-                        onSelected: (_) {
-                          setState(() => _selectedDemoRole = role);
-                          c.signInAs(role);
-                        },
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Asia/Kolkata · UTC audit timestamps · No biometrics / GPS / self-marking',
+                    'Connected to attenix.onrender.com · Asia/Kolkata',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
