@@ -234,6 +234,7 @@ class AttenixController extends ChangeNotifier {
             dateOfJoining: '${m['date_of_joining'] ?? ''}',
             employmentStatus: '${m['employment_status'] ?? 'Permanent'}',
             approvalStatus: '${m['approval_status'] ?? 'Approved'}',
+            roles: ((m['roles'] as List<dynamic>?) ?? ['${m['active_role'] ?? 'faculty'}']).map((r) => '$r').toList(),
             activeRole: '${m['active_role'] ?? 'faculty'}',
             department: '${m['department'] ?? 'BCA'}',
             isActive: (m['is_active'] as bool?) ?? true,
@@ -718,6 +719,12 @@ class AttenixController extends ChangeNotifier {
   }
 
   void appointRoleToExisting(ManagedAccount acc, String targetRole) {
+    final roleSet = acc.roles.toSet();
+    if (targetRole == 'departmentAdmin' || targetRole == 'departmentCoordinator') {
+      roleSet.add('faculty');
+    }
+    roleSet.add(targetRole);
+    acc.roles = roleSet.toList()..sort();
     acc.activeRole = targetRole;
     acc.isActive = true;
     acc.approvalStatus = 'Approved';
@@ -726,13 +733,37 @@ class AttenixController extends ChangeNotifier {
         if (d.code == acc.department) d.assignedHod = acc.fullName;
       }
     }
-    auditEvents.insert(0, 'Appointed ${acc.fullName} as $targetRole (existing account reused)');
+    auditEvents.insert(0, 'Appointed ${acc.fullName} as ${acc.displayRoles} (existing account reused)');
     notifyListeners();
     if (!isOffline) {
       api.postJson('/users/appoint', {
         'actor_role': activeRole.name,
         'user_id': acc.id,
         'target_role': targetRole,
+      });
+    }
+  }
+
+  void revokeRoleFromAccount(ManagedAccount acc, String roleToRemove) {
+    final roleSet = acc.roles.toSet()
+      ..remove(roleToRemove)
+      ..add('faculty');
+    acc.roles = roleSet.toList()..sort();
+    acc.activeRole = 'faculty';
+    acc.isActive = true;
+    if (roleToRemove == 'departmentAdmin') {
+      for (final d in departments) {
+        if (d.code == acc.department && d.assignedHod == acc.fullName) {
+          d.assignedHod = '';
+        }
+      }
+    }
+    auditEvents.insert(0, 'Removed $roleToRemove from ${acc.fullName}; retained Faculty account');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/users/${acc.id}/revoke-role', {
+        'actor_role': activeRole.name,
+        'role': roleToRemove,
       });
     }
   }

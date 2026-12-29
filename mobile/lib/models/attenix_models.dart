@@ -363,6 +363,7 @@ class ManagedAccount {
   String dateOfJoining;
   String employmentStatus; // Permanent / Temporary / Guest
   String approvalStatus; // Approved / Pending HOD Approval
+  List<String> roles;
   String activeRole;
   String department;
   bool isActive;
@@ -378,8 +379,31 @@ class ManagedAccount {
     this.dateOfJoining = '',
     this.employmentStatus = 'Permanent',
     this.approvalStatus = 'Approved',
+    List<String>? roles,
     required this.activeRole,
     required this.department,
     this.isActive = true,
-  });
+  }) : roles = roles ?? [activeRole];
+
+  String get displayRoles {
+    final labels = roles.map((r) {
+      switch (r) {
+        case 'superAdmin':
+          return 'SA';
+        case 'principal':
+          return 'Principal';
+        case 'departmentAdmin':
+          return 'DA';
+        case 'departmentCoordinator':
+          return 'DC';
+        case 'faculty':
+          return 'Faculty';
+        case 'student':
+          return 'Student';
+        default:
+          return r;
+      }
+    }).toList();
+    return labels.join(' + ');
+  }
 }

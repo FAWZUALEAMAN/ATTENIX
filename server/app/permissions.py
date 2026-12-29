@@ -1,18 +1,23 @@
-"""ATTENIX Account Creation & Disablement Permission Matrix.
+"""ATTENIX Account Creation, Role Appointment & Disablement Permission Matrix.
 
-Matches the institutional hierarchy:
-  Super Admin -> Principal, Departments
-  Principal   -> Departments, HOD, (DC, Faculty, Students)
-  HOD (DA)    -> DC, Faculty, Students (within own department)
-  DC          -> Students (direct), Faculty & Class Tutors (requires HOD approval)
-  Faculty/Stu -> No account creation; no independent self-registration.
+Updated Matrix:
+  Create / Appoint      SA   Principal  DA/HOD  DC   Faculty  Student
+  Department            ✅   ✅         ❌      ❌   ❌       ❌
+  Principal             ✅   ❌         ❌      ❌   ❌       ❌
+  DA/HOD                ✅   ✅         ❌      ❌   ❌       ❌
+  DC                    ✅   ✅         ✅      ❌   ❌       ❌
+  Faculty               ✅   ✅         ✅      🟡   ❌       ❌
+  Student               ❌   ✅         ✅      ✅   ❌       ❌
+  Bulk faculty upload   ✅   ✅         ✅      🟡   ❌       ❌
+  Bulk student upload   ❌   ✅         ✅      ✅   ❌       ❌
 
-HOD and DC positions are appointed onto existing faculty accounts without duplicates.
+Multiple roles:
+  - HOD  = faculty + departmentAdmin (DA)
+  - DC   = faculty + departmentCoordinator (DC)
+Replacing an HOD removes departmentAdmin while retaining the faculty account & history.
 """
 from __future__ import annotations
 
-
-# Values: 'allow', 'approval_required', 'deny'
 CREATION_MATRIX: dict[str, dict[str, str]] = {
     "add_department": {
         "superAdmin": "allow",
@@ -31,7 +36,7 @@ CREATION_MATRIX: dict[str, dict[str, str]] = {
         "student": "deny",
     },
     "appoint_hod": {
-        "superAdmin": "deny",
+        "superAdmin": "allow",
         "principal": "allow",
         "departmentAdmin": "deny",
         "departmentCoordinator": "deny",
@@ -39,7 +44,7 @@ CREATION_MATRIX: dict[str, dict[str, str]] = {
         "student": "deny",
     },
     "appoint_dc": {
-        "superAdmin": "deny",
+        "superAdmin": "allow",
         "principal": "allow",
         "departmentAdmin": "allow",
         "departmentCoordinator": "deny",
@@ -47,7 +52,7 @@ CREATION_MATRIX: dict[str, dict[str, str]] = {
         "student": "deny",
     },
     "add_faculty": {
-        "superAdmin": "deny",
+        "superAdmin": "allow",
         "principal": "allow",
         "departmentAdmin": "allow",
         "departmentCoordinator": "approval_required",
@@ -55,7 +60,7 @@ CREATION_MATRIX: dict[str, dict[str, str]] = {
         "student": "deny",
     },
     "bulk_upload_faculty": {
-        "superAdmin": "deny",
+        "superAdmin": "allow",
         "principal": "allow",
         "departmentAdmin": "allow",
         "departmentCoordinator": "approval_required",
@@ -104,12 +109,11 @@ CREATION_MATRIX: dict[str, dict[str, str]] = {
     },
 }
 
-
 DISABLEMENT_MATRIX: dict[str, set[str]] = {
     "principal": {"superAdmin"},
-    "departmentAdmin": {"principal"},
-    "departmentCoordinator": {"principal", "departmentAdmin"},
-    "faculty": {"principal", "departmentAdmin"},
+    "departmentAdmin": {"superAdmin", "principal"},
+    "departmentCoordinator": {"superAdmin", "principal", "departmentAdmin"},
+    "faculty": {"superAdmin", "principal", "departmentAdmin"},
     "student": {"principal", "departmentAdmin", "departmentCoordinator"},
 }
 

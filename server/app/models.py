@@ -29,6 +29,7 @@ class User(db.Model):
     active_role = db.Column(db.String(48), nullable=False, default="faculty")
     department = db.Column(db.String(80), nullable=False, default="BCA")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    must_change_password = db.Column(db.Boolean, nullable=False, default=False)
     created_at_utc = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
 
     def role_list(self) -> list[str]:
@@ -50,6 +51,7 @@ class User(db.Model):
             "active_role": self.active_role,
             "department": self.department,
             "is_active": self.is_active,
+            "must_change_password": self.must_change_password,
         }
 
 

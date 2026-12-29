@@ -2,7 +2,13 @@ import '../models/attenix_models.dart';
 
 enum CreationAccess { allow, approvalRequired, deny }
 
-/// ATTENIX Account Creation & Disablement Permission Matrix.
+/// ATTENIX Account Creation, Role Appointment & Disablement Permission Matrix.
+///
+/// SA        -> Department, Principal, DA/HOD, DC, Faculty, Bulk Faculty (NOT Students)
+/// Principal -> Department, DA/HOD, DC, Faculty, Bulk Faculty, Students, Bulk Students
+/// DA/HOD    -> DC, Faculty, Bulk Faculty, Students, Bulk Students (own dept)
+/// DC        -> Students, Bulk Students; Faculty/Bulk Faculty require HOD approval
+/// HOD = Faculty + DA · DC = Faculty + DC
 class AttenixPermissions {
   static const Map<String, Map<UserRole, CreationAccess>> creationMatrix = {
     'add_department': {
@@ -13,18 +19,22 @@ class AttenixPermissions {
       UserRole.superAdmin: CreationAccess.allow,
     },
     'appoint_hod': {
+      UserRole.superAdmin: CreationAccess.allow,
       UserRole.principal: CreationAccess.allow,
     },
     'appoint_dc': {
+      UserRole.superAdmin: CreationAccess.allow,
       UserRole.principal: CreationAccess.allow,
       UserRole.departmentAdmin: CreationAccess.allow,
     },
     'add_faculty': {
+      UserRole.superAdmin: CreationAccess.allow,
       UserRole.principal: CreationAccess.allow,
       UserRole.departmentAdmin: CreationAccess.allow,
       UserRole.departmentCoordinator: CreationAccess.approvalRequired,
     },
     'bulk_upload_faculty': {
+      UserRole.superAdmin: CreationAccess.allow,
       UserRole.principal: CreationAccess.allow,
       UserRole.departmentAdmin: CreationAccess.allow,
       UserRole.departmentCoordinator: CreationAccess.approvalRequired,
@@ -39,27 +49,13 @@ class AttenixPermissions {
       UserRole.departmentAdmin: CreationAccess.allow,
       UserRole.departmentCoordinator: CreationAccess.allow,
     },
-    'assign_interdepartmental_faculty': {
-      UserRole.principal: CreationAccess.allow,
-      UserRole.departmentAdmin: CreationAccess.allow,
-    },
-    'create_classes_sections': {
-      UserRole.principal: CreationAccess.allow,
-      UserRole.departmentAdmin: CreationAccess.allow,
-      UserRole.departmentCoordinator: CreationAccess.allow,
-    },
-    'assign_class_tutors': {
-      UserRole.principal: CreationAccess.allow,
-      UserRole.departmentAdmin: CreationAccess.allow,
-      UserRole.departmentCoordinator: CreationAccess.approvalRequired,
-    },
   };
 
   static const Map<String, Set<UserRole>> disablementMatrix = {
     'principal': {UserRole.superAdmin},
-    'departmentAdmin': {UserRole.principal},
-    'departmentCoordinator': {UserRole.principal, UserRole.departmentAdmin},
-    'faculty': {UserRole.principal, UserRole.departmentAdmin},
+    'departmentAdmin': {UserRole.superAdmin, UserRole.principal},
+    'departmentCoordinator': {UserRole.superAdmin, UserRole.principal, UserRole.departmentAdmin},
+    'faculty': {UserRole.superAdmin, UserRole.principal, UserRole.departmentAdmin},
     'student': {UserRole.principal, UserRole.departmentAdmin, UserRole.departmentCoordinator},
   };
 
@@ -76,16 +72,13 @@ class AttenixPermissions {
   }
 
   static const List<(String, String)> matrixLabels = [
-    ('Add department', 'add_department'),
-    ('Appoint Principal', 'appoint_principal'),
-    ('Appoint HOD', 'appoint_hod'),
-    ('Appoint DC', 'appoint_dc'),
-    ('Add faculty', 'add_faculty'),
-    ('Bulk upload faculty', 'bulk_upload_faculty'),
-    ('Add students', 'add_students'),
-    ('Bulk upload students', 'bulk_upload_students'),
-    ('Assign interdepartmental faculty', 'assign_interdepartmental_faculty'),
-    ('Create classes & sections', 'create_classes_sections'),
-    ('Assign class tutors', 'assign_class_tutors'),
+    ('Department', 'add_department'),
+    ('Principal', 'appoint_principal'),
+    ('DA/HOD', 'appoint_hod'),
+    ('DC', 'appoint_dc'),
+    ('Faculty', 'add_faculty'),
+    ('Student', 'add_students'),
+    ('Bulk faculty upload', 'bulk_upload_faculty'),
+    ('Bulk student upload', 'bulk_upload_students'),
   ];
 }

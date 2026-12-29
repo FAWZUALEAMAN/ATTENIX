@@ -52,37 +52,44 @@ LEGACY_SAMPLE_IDENTIFIERS = [
 
 
 def ensure_super_admin_only() -> None:
-    """Remove all legacy sample accounts and ensure only 'Super admin' exists."""
+    """Remove all legacy sample accounts and ensure only 'Super admin' exists.
+
+    Reads the initial password from SUPER_ADMIN_PASSWORD (never hardcoded in source).
+    Preserves an already-configured password hash so existing logins remain intact.
+    """
     import os
 
-    # Remove previously seeded sample accounts from live Neon DB
     User.query.filter(User.identifier.in_(LEGACY_SAMPLE_IDENTIFIERS)).delete(synchronize_session=False)
 
-    sa_pw = os.getenv("SUPER_ADMIN_PASSWORD") or "SuperAdmin01#"
     existing = User.query.filter_by(identifier="super admin").first()
+    env_pw = (os.getenv("SUPER_ADMIN_PASSWORD") or "").strip()
+
     if existing is None:
-        db.session.add(
-            User(
-                identifier="super admin",
-                employee_id="SA001",
-                full_name="Super admin",
-                tamil_name="சூப்பர் அட்மின்",
-                designation="Super Admin",
-                employment_status="Permanent",
-                approval_status="Approved",
-                password_hash=generate_password_hash(sa_pw),
-                roles="superAdmin",
-                active_role="superAdmin",
-                department="Platform Ops",
-                is_active=True,
+        if env_pw:
+            db.session.add(
+                User(
+                    identifier="super admin",
+                    employee_id="SA001",
+                    full_name="Super admin",
+                    tamil_name="சூப்பர் அட்மின்",
+                    designation="Super Admin",
+                    employment_status="Permanent",
+                    approval_status="Approved",
+                    password_hash=generate_password_hash(env_pw),
+                    roles="superAdmin",
+                    active_role="superAdmin",
+                    department="Platform Ops",
+                    is_active=True,
+                    must_change_password=True,
+                )
             )
-        )
     else:
         existing.full_name = "Super admin"
-        existing.password_hash = generate_password_hash(sa_pw)
         existing.roles = "superAdmin"
         existing.active_role = "superAdmin"
         existing.is_active = True
+        if env_pw:
+            existing.password_hash = generate_password_hash(env_pw)
     db.session.commit()
 
 

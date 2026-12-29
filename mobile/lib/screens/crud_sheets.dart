@@ -717,10 +717,11 @@ void showPermissionMatrixSheet(BuildContext context) {
             child: Padding(
               padding: EdgeInsets.all(12),
               child: Text(
-                'Super Admin → Principal & Departments\n'
-                'Principal → Departments, HOD, DC, Faculty & Students\n'
-                'HOD (DA) → DC, Faculty & Students (own department)\n'
-                'DC → Students (direct) · Faculty (requires HOD approval)\n'
+                'SA → Department, Principal, DA/HOD, DC, Faculty & Bulk Faculty (no Students)\n'
+                'Principal → Department, DA/HOD, DC, Faculty, Students & Bulk uploads\n'
+                'DA/HOD (Faculty + DA) → DC, Faculty, Students & Bulk uploads (own dept)\n'
+                'DC (Faculty + DC) → Students (direct) · Faculty (requires HOD approval)\n'
+                'Replacing an HOD removes DA while retaining their Faculty account.\n'
                 'No independent self-registration for faculty or students.',
                 style: TextStyle(fontSize: 13, height: 1.45),
               ),

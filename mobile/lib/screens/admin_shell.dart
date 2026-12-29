@@ -484,7 +484,7 @@ class _AccountsTab extends StatelessWidget {
                 onPressed: () => showFacultySheet(context, c),
                 style: ElevatedButton.styleFrom(minimumSize: const Size(48, 38)),
                 icon: const Icon(Icons.person_add_outlined, size: 18),
-                label: const Text('Add Principal'),
+                label: const Text('Add account'),
               )
             else if (canAddFaculty)
               ElevatedButton.icon(
@@ -520,7 +520,7 @@ class _AccountsTab extends StatelessWidget {
                         ),
                       ),
                       StatusChip(
-                        label: pendingApproval ? 'Pending HOD' : (a.isActive ? a.activeRole : 'Disabled'),
+                        label: pendingApproval ? 'Pending HOD' : (a.isActive ? a.displayRoles : 'Disabled'),
                         icon: pendingApproval ? Icons.schedule_rounded : (a.isActive ? Icons.verified_user_outlined : Icons.block_outlined),
                         color: pendingApproval ? AttenixColors.late : (a.isActive ? AttenixColors.present : AttenixColors.absent),
                         outlined: pendingApproval,
@@ -529,8 +529,9 @@ class _AccountsTab extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text('${a.designation} · ${a.department} · ${a.employmentStatus} · ${a.identifier}', style: Theme.of(context).textTheme.labelSmall),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 2,
                     children: [
                       if (pendingApproval && (c.activeRole == UserRole.departmentAdmin || c.activeRole == UserRole.principal))
                         TextButton(
@@ -545,6 +546,22 @@ class _AccountsTab extends StatelessWidget {
                         onPressed: () => showAppointRoleDialog(context, c, a),
                         child: const Text('Appoint role'),
                       ),
+                      if (a.roles.contains('departmentAdmin') && AttenixPermissions.canDisable(c.activeRole, 'departmentAdmin'))
+                        TextButton(
+                          onPressed: () async {
+                            final ok = await confirmDelete(context, 'Remove DA/HOD role?', 'Remove DA privilege from ${a.fullName}? Their Faculty account and teaching history will be kept.');
+                            if (ok) c.revokeRoleFromAccount(a, 'departmentAdmin');
+                          },
+                          child: const Text('Remove DA'),
+                        ),
+                      if (a.roles.contains('departmentCoordinator') && AttenixPermissions.canDisable(c.activeRole, 'departmentCoordinator'))
+                        TextButton(
+                          onPressed: () async {
+                            final ok = await confirmDelete(context, 'Remove DC role?', 'Remove DC privilege from ${a.fullName}? Their Faculty account and teaching history will be kept.');
+                            if (ok) c.revokeRoleFromAccount(a, 'departmentCoordinator');
+                          },
+                          child: const Text('Remove DC'),
+                        ),
                       TextButton(
                         onPressed: () => showFacultySheet(context, c, existing: a),
                         child: const Text('Edit'),
@@ -553,7 +570,7 @@ class _AccountsTab extends StatelessWidget {
                         TextButton(
                           style: TextButton.styleFrom(foregroundColor: AttenixColors.absent),
                           onPressed: () async {
-                            final ok = await confirmDelete(context, 'Disable account?', 'Disable ${a.fullName} (${a.activeRole})? Existing history is preserved.');
+                            final ok = await confirmDelete(context, 'Disable account?', 'Disable ${a.fullName} (${a.displayRoles})? Existing history is preserved.');
                             if (ok) c.disableAccount(a);
                           },
                           child: const Text('Disable'),

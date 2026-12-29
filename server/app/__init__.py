@@ -70,6 +70,7 @@ def create_app():
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_joining VARCHAR(32) NOT NULL DEFAULT ''",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS employment_status VARCHAR(32) NOT NULL DEFAULT 'Permanent'",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(40) NOT NULL DEFAULT 'Approved'",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE",
                     # departments
                     "ALTER TABLE departments ADD COLUMN IF NOT EXISTS programme_name VARCHAR(160) NOT NULL DEFAULT ''",
                     "ALTER TABLE departments ADD COLUMN IF NOT EXISTS degree_type VARCHAR(16) NOT NULL DEFAULT 'UG'",
@@ -225,8 +226,29 @@ def create_app():
         return jsonify({
             "mode": "live",
             "access_token": token,
+            "must_change_password": user.must_change_password,
             "user": user.to_dict(),
         })
+
+    @api_bp.route("/auth/change-password", methods=["POST"])
+    def change_password():
+        from werkzeug.security import generate_password_hash
+        user = _get_auth_user()
+        data = request.get_json(silent=True) or {}
+        if not user:
+            ident = str(data.get("identifier") or "").strip().lower()
+            if ident:
+                user = User.query.filter_by(identifier=ident, is_active=True).first()
+        if not user:
+            return jsonify({"error": "unauthorized"}), 401
+        new_pw = str(data.get("new_password") or "")
+        if len(new_pw) < 8:
+            return jsonify({"error": "weak_password", "message": "New password must be at least 8 characters."}), 400
+        user.password_hash = generate_password_hash(new_pw)
+        user.must_change_password = False
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Password changed: {user.identifier}", actor=user.identifier))
+        db.session.commit()
+        return jsonify({"status": "ok", "must_change_password": False, "user": user.to_dict()})
 
     @api_bp.route("/me", methods=["GET", "PATCH"])
     def me():
@@ -867,6 +889,9 @@ def create_app():
         if not u:
             return jsonify({"error": "user_not_found"}), 404
         roles = set(u.role_list())
+        # DA/HOD and DC are additional roles assigned onto a faculty account
+        if target_role in ("departmentAdmin", "departmentCoordinator"):
+            roles.add("faculty")
         roles.add(target_role)
         u.roles = ",".join(sorted(roles))
         u.active_role = target_role
@@ -876,7 +901,35 @@ def create_app():
             dept = Department.query.filter_by(code=u.department).first()
             if dept:
                 dept.assigned_hod = u.full_name
-        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Appointed {u.full_name} as {target_role} (no duplicate created)", actor=actor_role))
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Appointed {u.full_name} as {target_role} (roles: {u.roles})", actor=actor_role))
+        db.session.commit()
+        return jsonify(u.to_dict())
+
+    @api_bp.route("/users/<int:user_id>/revoke-role", methods=["POST"])
+    def revoke_role(user_id: int):
+        """Remove DA/HOD or DC privilege while retaining the faculty account and teaching history."""
+        from .permissions import can_disable_account
+        data = request.get_json(silent=True) or {}
+        actor_role = str(data.get("actor_role") or "principal")
+        role_to_remove = str(data.get("role") or "departmentAdmin")
+        if role_to_remove not in ("departmentAdmin", "departmentCoordinator"):
+            return jsonify({"error": "invalid_role", "message": "Only DA/HOD or DC privileges can be revoked via this route."}), 400
+        if not can_disable_account(actor_role, role_to_remove):
+            return jsonify({"error": "permission_denied", "message": f"{actor_role} cannot revoke {role_to_remove}."}), 403
+        u = db.session.get(User, user_id)
+        if not u:
+            return jsonify({"error": "user_not_found"}), 404
+        roles = set(u.role_list())
+        roles.discard(role_to_remove)
+        roles.add("faculty")
+        u.roles = ",".join(sorted(roles))
+        u.active_role = "faculty"
+        u.is_active = True
+        if role_to_remove == "departmentAdmin":
+            dept = Department.query.filter_by(code=u.department).first()
+            if dept and dept.assigned_hod == u.full_name:
+                dept.assigned_hod = ""
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Removed {role_to_remove} from {u.full_name}; retained faculty account", actor=actor_role))
         db.session.commit()
         return jsonify(u.to_dict())
 
