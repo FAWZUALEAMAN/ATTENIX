@@ -528,7 +528,10 @@ class _AccountsTab extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  Text('${a.designation} · ${a.department} · ${a.employmentStatus} · ${a.identifier}', style: Theme.of(context).textTheme.labelSmall),
+                  Text(
+                    '${a.designation} · ${a.department} · ${a.identifier}${a.dob.isNotEmpty ? ' · DOB: ${a.dob}' : ''}',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
                   Wrap(
                     alignment: WrapAlignment.end,
                     spacing: 2,

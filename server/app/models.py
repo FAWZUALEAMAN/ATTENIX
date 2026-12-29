@@ -21,6 +21,7 @@ class User(db.Model):
     tamil_name = db.Column(db.String(160), nullable=False, default="")
     designation = db.Column(db.String(120), nullable=False, default="Assistant Professor")
     mobile_number = db.Column(db.String(40), nullable=False, default="")
+    dob = db.Column(db.String(32), nullable=False, default="")
     date_of_joining = db.Column(db.String(32), nullable=False, default="")
     employment_status = db.Column(db.String(32), nullable=False, default="Permanent")  # Permanent/Temporary/Guest
     approval_status = db.Column(db.String(40), nullable=False, default="Approved")  # Approved/Pending HOD Approval
@@ -44,6 +45,7 @@ class User(db.Model):
             "tamil_name": self.tamil_name,
             "designation": self.designation,
             "mobile_number": self.mobile_number,
+            "dob": self.dob,
             "date_of_joining": self.date_of_joining,
             "employment_status": self.employment_status,
             "approval_status": self.approval_status,

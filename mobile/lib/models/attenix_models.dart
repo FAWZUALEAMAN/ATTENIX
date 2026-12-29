@@ -360,6 +360,7 @@ class ManagedAccount {
   String tamilName;
   String designation;
   String mobileNumber;
+  String dob;
   String dateOfJoining;
   String employmentStatus; // Permanent / Temporary / Guest
   String approvalStatus; // Approved / Pending HOD Approval
@@ -376,6 +377,7 @@ class ManagedAccount {
     this.tamilName = '',
     this.designation = 'Assistant Professor',
     this.mobileNumber = '',
+    this.dob = '',
     this.dateOfJoining = '',
     this.employmentStatus = 'Permanent',
     this.approvalStatus = 'Approved',

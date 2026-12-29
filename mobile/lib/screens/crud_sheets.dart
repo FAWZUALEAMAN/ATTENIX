@@ -160,7 +160,7 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
   final desigCtrl = TextEditingController(text: existing?.designation ?? 'Assistant Professor');
   final emailCtrl = TextEditingController(text: existing?.identifier ?? '');
   final mobileCtrl = TextEditingController(text: existing?.mobileNumber ?? '');
-  final dojCtrl = TextEditingController(text: existing?.dateOfJoining ?? '01-06-2026');
+  final dobCtrl = TextEditingController(text: existing?.dob ?? '');
   String empStatus = existing?.employmentStatus ?? 'Permanent';
   String accStatus = (existing?.isActive ?? true) ? 'Active' : 'Inactive';
   final requiresApproval = !isEdit && c.activeRole == UserRole.departmentCoordinator;
@@ -181,8 +181,8 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
               const SizedBox(height: 4),
               Text(
                 requiresApproval
-                    ? 'DC submission requires HOD approval before activation.'
-                    : 'Appoint HOD/DC onto existing faculty accounts (no duplicates).',
+                    ? 'DC submission requires HOD approval. Password auto-set from DOB (DDMMYYYY).'
+                    : 'Password is automatically generated from Date of Birth (DDMMYYYY).',
                 style: TextStyle(fontSize: 12, color: requiresApproval ? AttenixColors.late : AttenixColors.mutedInk, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
@@ -204,7 +204,13 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
                 children: [
                   Expanded(child: TextField(controller: mobileCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile number', isDense: true))),
                   const SizedBox(width: 8),
-                  Expanded(child: TextField(controller: dojCtrl, decoration: const InputDecoration(labelText: 'Date of joining', isDense: true))),
+                  Expanded(
+                    child: TextField(
+                      controller: dobCtrl,
+                      keyboardType: TextInputType.datetime,
+                      decoration: const InputDecoration(labelText: 'DOB * (DD-MM-YYYY)', isDense: true),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -239,8 +245,13 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
               const SizedBox(height: 12),
               ElevatedButton(
                 onPressed: () {
+                  final dobDigits = dobCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
                   if (nameCtrl.text.trim().isEmpty || emailCtrl.text.trim().isEmpty) {
                     ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Full name and email are required.')));
+                    return;
+                  }
+                  if ((existing?.activeRole ?? 'faculty') != 'superAdmin' && dobDigits.length != 8) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Enter a valid Date of Birth (DD-MM-YYYY or DDMMYYYY).')));
                     return;
                   }
                   if (isEdit) {
@@ -251,7 +262,7 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
                       ..designation = desigCtrl.text.trim()
                       ..identifier = emailCtrl.text.trim()
                       ..mobileNumber = mobileCtrl.text.trim()
-                      ..dateOfJoining = dojCtrl.text.trim()
+                      ..dob = dobCtrl.text.trim()
                       ..employmentStatus = empStatus
                       ..isActive = accStatus == 'Active';
                     c.updateAccount(existing);
@@ -263,7 +274,7 @@ void showFacultySheet(BuildContext context, AttenixController c, {ManagedAccount
                       fullName: nameCtrl.text.trim(),
                       designation: desigCtrl.text.trim(),
                       mobileNumber: mobileCtrl.text.trim(),
-                      dateOfJoining: dojCtrl.text.trim(),
+                      dob: dobCtrl.text.trim(),
                       employmentStatus: empStatus,
                       activeRole: c.activeRole == UserRole.superAdmin ? 'principal' : 'faculty',
                       department: deptCtrl.text.trim(),
@@ -382,7 +393,7 @@ void showStudentSheet(BuildContext context, AttenixController c, {StudentRosterI
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: TextField(controller: dobCtrl, decoration: const InputDecoration(labelText: 'DOB', isDense: true))),
+                  Expanded(child: TextField(controller: dobCtrl, decoration: const InputDecoration(labelText: 'DOB * (DDMMYYYY)', isDense: true))),
                   const SizedBox(width: 8),
                   Expanded(child: TextField(controller: admYearCtrl, decoration: const InputDecoration(labelText: 'Admission yr', isDense: true))),
                   const SizedBox(width: 8),

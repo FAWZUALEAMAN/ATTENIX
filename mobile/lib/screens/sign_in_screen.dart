@@ -42,21 +42,6 @@ class _SignInScreenState extends State<SignInScreen> {
     });
   }
 
-  void _showForgotDialog() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Account recovery'),
-        content: const Text(
-          'Password resets are managed by your Super Admin or institutional recovery process. Public self-registration is disabled.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -133,9 +118,9 @@ class _SignInScreenState extends State<SignInScreen> {
                           TextField(
                             controller: _idCtrl,
                             keyboardType: TextInputType.emailAddress,
-                            decoration: InputDecoration(
-                              labelText: s.identifierHint,
-                              prefixIcon: const Icon(Icons.badge_outlined),
+                            decoration: const InputDecoration(
+                              labelText: 'Student ID, Faculty ID, or Super admin',
+                              prefixIcon: Icon(Icons.badge_outlined),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -144,7 +129,7 @@ class _SignInScreenState extends State<SignInScreen> {
                             obscureText: _obscure,
                             onSubmitted: (_) => _loading ? null : _submit(),
                             decoration: InputDecoration(
-                              labelText: s.passwordHint,
+                              labelText: 'Password (DOB: DDMMYYYY)',
                               prefixIcon: const Icon(Icons.lock_outline_rounded),
                               suffixIcon: IconButton(
                                 tooltip: _obscure ? 'Show password' : 'Hide password',
@@ -153,14 +138,12 @@ class _SignInScreenState extends State<SignInScreen> {
                               ),
                             ),
                           ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: _showForgotDialog,
-                              child: Text(s.forgotPassword),
-                            ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Use your Date of Birth (DDMMYYYY) as password (except Super admin).',
+                            style: Theme.of(context).textTheme.labelSmall,
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 14),
                           ElevatedButton(
                             onPressed: _loading ? null : _submit,
                             child: _loading

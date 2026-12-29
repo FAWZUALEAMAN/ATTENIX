@@ -26,6 +26,13 @@ def _format_ist_now() -> str:
     return ist.strftime("%I:%M %p IST")
 
 
+def _dob_to_password(raw_dob: str | None) -> str:
+    """Normalize a date of birth string (e.g. '20-02-2007' or '20/02/2007') to 'DDMMYYYY'."""
+    if not raw_dob:
+        return ""
+    return "".join(ch for ch in str(raw_dob) if ch.isdigit())
+
+
 def create_app():
     import jwt
     from flask import Blueprint, Flask, jsonify, render_template_string, request
@@ -67,6 +74,7 @@ def create_app():
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(40)",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(120) NOT NULL DEFAULT 'Assistant Professor'",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(40) NOT NULL DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS dob VARCHAR(32) NOT NULL DEFAULT ''",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_joining VARCHAR(32) NOT NULL DEFAULT ''",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS employment_status VARCHAR(32) NOT NULL DEFAULT 'Permanent'",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(40) NOT NULL DEFAULT 'Approved'",
@@ -210,25 +218,88 @@ def create_app():
 
     @api_bp.route("/auth/login", methods=["POST"])
     def login():
+        from sqlalchemy import func
         data = request.get_json(silent=True) or {}
-        identifier = (data.get("identifier") or "").strip().lower()
-        password = data.get("password") or ""
+        identifier = (data.get("identifier") or "").strip()
+        ident_lower = identifier.lower()
+        password = (data.get("password") or "").strip()
         if not identifier:
-            return jsonify({"error": "identifier_required", "message": "Email or institutional ID is required."}), 400
+            return jsonify({"error": "identifier_required", "message": "Student ID, Faculty ID, or username is required."}), 400
 
-        user = User.query.filter_by(identifier=identifier, is_active=True).first()
-        if not user or not check_password_hash(user.password_hash, password):
-            return jsonify({"error": "invalid_credentials", "message": "Invalid email/ID or password."}), 401
+        # 1. Try User table by identifier (email / 'super admin') OR employee_id (faculty ID)
+        user = User.query.filter(
+            User.is_active.is_(True),
+            db.or_(
+                func.lower(User.identifier) == ident_lower,
+                func.lower(func.coalesce(User.employee_id, "")) == ident_lower,
+            ),
+        ).first()
 
-        token = _issue_token(user)
-        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Sign-in: {user.identifier}", actor=user.identifier))
-        db.session.commit()
-        return jsonify({
-            "mode": "live",
-            "access_token": token,
-            "must_change_password": user.must_change_password,
-            "user": user.to_dict(),
-        })
+        if user:
+            pw_ok = check_password_hash(user.password_hash, password)
+            if not pw_ok and user.active_role != "superAdmin" and user.dob:
+                # Also accept DOB normalized as DDMMYYYY
+                if _dob_to_password(password) == _dob_to_password(user.dob) and len(_dob_to_password(password)) == 8:
+                    pw_ok = True
+            if not pw_ok:
+                return jsonify({"error": "invalid_credentials", "message": "Invalid ID or password (use DOB as DDMMYYYY)."}), 401
+            token = _issue_token(user)
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Sign-in: {user.identifier}", actor=user.identifier))
+            db.session.commit()
+            return jsonify({
+                "mode": "live",
+                "access_token": token,
+                "must_change_password": user.must_change_password,
+                "user": user.to_dict(),
+            })
+
+        # 2. Try Student table by Registration No., Roll No., or Email with DOB (DDMMYYYY)
+        student = Student.query.filter(
+            db.or_(
+                func.lower(Student.reg_no) == ident_lower,
+                func.lower(func.coalesce(Student.roll_number, "")) == ident_lower,
+                func.lower(func.coalesce(Student.email, "")) == ident_lower,
+            )
+        ).first()
+
+        if student:
+            expected_dob_pw = _dob_to_password(student.dob)
+            provided_pw = _dob_to_password(password)
+            if not expected_dob_pw or len(expected_dob_pw) != 8 or provided_pw != expected_dob_pw:
+                return jsonify({"error": "invalid_credentials", "message": "Invalid Student ID or DOB (format: DDMMYYYY)."}), 401
+            now = datetime.now(timezone.utc)
+            token = jwt.encode(
+                {
+                    "sub": student.id,
+                    "identifier": student.reg_no,
+                    "roles": ["student"],
+                    "iat": int(now.timestamp()),
+                    "exp": int((now + timedelta(hours=12)).timestamp()),
+                },
+                app.config["SECRET_KEY"],
+                algorithm="HS256",
+            )
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Student sign-in: {student.reg_no}", actor=student.reg_no))
+            db.session.commit()
+            return jsonify({
+                "mode": "live",
+                "access_token": token,
+                "must_change_password": False,
+                "user": {
+                    "id": student.id,
+                    "identifier": student.reg_no,
+                    "reg_no": student.reg_no,
+                    "full_name": student.name,
+                    "tamil_name": student.tamil_name,
+                    "dob": student.dob,
+                    "roles": ["student"],
+                    "active_role": "student",
+                    "department": student.department,
+                    "is_active": True,
+                },
+            })
+
+        return jsonify({"error": "invalid_credentials", "message": "Account not found. Check Student ID / Faculty ID and DOB (DDMMYYYY)."}), 401
 
     @api_bp.route("/auth/change-password", methods=["POST"])
     def change_password():
@@ -852,6 +923,15 @@ def create_app():
         if User.query.filter_by(identifier=identifier).first():
             return jsonify({"error": "user_exists", "message": "Account already exists. Appoint HOD/DC onto the existing faculty account instead."}), 409
 
+        dob_raw = str(data.get("dob") or "").strip()
+        dob_pw = _dob_to_password(dob_raw)
+        if target_role != "superAdmin":
+            if len(dob_pw) != 8:
+                return jsonify({"error": "dob_required", "message": "Date of birth (DD-MM-YYYY or DDMMYYYY) is required to generate the password."}), 400
+            pw_hash = generate_password_hash(dob_pw)
+        else:
+            pw_hash = generate_password_hash(str(data.get("password") or dob_pw or "TempPass@2026"))
+
         u = User(
             identifier=identifier,
             employee_id=str(data.get("employee_id") or "").strip() or None,
@@ -859,17 +939,18 @@ def create_app():
             tamil_name=str(data.get("tamil_name") or "").strip(),
             designation=str(data.get("designation") or "Assistant Professor").strip(),
             mobile_number=str(data.get("mobile_number") or "").strip(),
+            dob=dob_raw,
             date_of_joining=str(data.get("date_of_joining") or "").strip(),
             employment_status=str(data.get("employment_status") or "Permanent").strip(),
             approval_status=approval_status,
-            password_hash=generate_password_hash(str(data.get("password") or "TempPass@2026")),
+            password_hash=pw_hash,
             roles=target_role,
             active_role=target_role,
             department=str(data.get("department") or "BCA"),
             is_active=approval_status == "Approved",
         )
         db.session.add(u)
-        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Created account {identifier} ({target_role}, {approval_status})", actor=actor_role))
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Created account {u.employee_id or identifier} ({target_role}, {approval_status})", actor=actor_role))
         db.session.commit()
         return jsonify(u.to_dict()), 201
 
@@ -948,9 +1029,14 @@ def create_app():
             db.session.commit()
             return jsonify({"deactivated": user_id, "is_active": False})
         data = request.get_json(silent=True) or {}
-        for field in ("full_name", "tamil_name", "employee_id", "designation", "mobile_number", "date_of_joining", "employment_status", "approval_status", "department"):
+        for field in ("full_name", "tamil_name", "employee_id", "designation", "mobile_number", "dob", "date_of_joining", "employment_status", "approval_status", "department"):
             if field in data:
                 setattr(u, field, str(data[field]).strip())
+        if "dob" in data and u.active_role != "superAdmin":
+            from werkzeug.security import generate_password_hash
+            dob_pw = _dob_to_password(u.dob)
+            if len(dob_pw) == 8:
+                u.password_hash = generate_password_hash(dob_pw)
         if "active_role" in data and str(data["active_role"]).strip():
             u.active_role = str(data["active_role"]).strip()
             if u.active_role not in u.role_list():
