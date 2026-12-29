@@ -108,11 +108,12 @@ def clear_legacy_sample_data() -> None:
         NotificationRecord.id.in_(LEGACY_SAMPLE_NOTIF_IDS)
     ).delete(synchronize_session=False)
 
-    # 4. Remove untouched sample departments only if they still match default seed signature
+    # 4. Remove untouched/sample-assigned default seeded departments
     for code, default_name in [("BCA", "Computer Applications (BCA)"), ("CS", "Computer Science (CS)")]:
         dept = Department.query.filter_by(code=code, name=default_name).first()
-        if dept and not dept.department_email and not dept.assigned_hod:
-            # Keep user-customized departments; remove only untouched seed ones
+        hod_name = (dept.assigned_hod or "").strip().upper() if dept else ""
+        if dept and not dept.department_email and (not hod_name or hod_name.startswith("SAMPLE")):
+            # Keep real user-customized departments; remove only leftover seeded ones
             db.session.delete(dept)
 
     # 5. Remove seeded sample audit text lines
