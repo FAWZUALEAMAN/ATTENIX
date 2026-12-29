@@ -59,9 +59,42 @@ def create_app():
     with app.app_context():
         try:
             db.create_all()
+            dialect = db.engine.dialect.name
+            if dialect == "postgresql":
+                from sqlalchemy import text
+                alter_stmts = [
+                    # users
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(40)",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS designation VARCHAR(120) NOT NULL DEFAULT 'Assistant Professor'",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(40) NOT NULL DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS date_of_joining VARCHAR(32) NOT NULL DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS employment_status VARCHAR(32) NOT NULL DEFAULT 'Permanent'",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(40) NOT NULL DEFAULT 'Approved'",
+                    # departments
+                    "ALTER TABLE departments ADD COLUMN IF NOT EXISTS programme_name VARCHAR(160) NOT NULL DEFAULT ''",
+                    "ALTER TABLE departments ADD COLUMN IF NOT EXISTS degree_type VARCHAR(16) NOT NULL DEFAULT 'UG'",
+                    "ALTER TABLE departments ADD COLUMN IF NOT EXISTS course_duration VARCHAR(32) NOT NULL DEFAULT '3 Years'",
+                    "ALTER TABLE departments ADD COLUMN IF NOT EXISTS num_semesters INTEGER NOT NULL DEFAULT 6",
+                    "ALTER TABLE departments ADD COLUMN IF NOT EXISTS department_email VARCHAR(160) NOT NULL DEFAULT ''",
+                    "ALTER TABLE departments ADD COLUMN IF NOT EXISTS assigned_hod VARCHAR(160) NOT NULL DEFAULT ''",
+                    # students
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS roll_number VARCHAR(40) NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS year VARCHAR(16) NOT NULL DEFAULT 'III'",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS dob VARCHAR(32) NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS email VARCHAR(160) NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS mobile VARCHAR(40) NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS admission_year VARCHAR(16) NOT NULL DEFAULT '2024'",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS academic_year VARCHAR(32) NOT NULL DEFAULT '2026-2027'",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS current_semester INTEGER NOT NULL DEFAULT 5",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS effective_admission_date VARCHAR(32) NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS student_status VARCHAR(32) NOT NULL DEFAULT 'Active'",
+                ]
+                with db.engine.begin() as conn:
+                    for stmt in alter_stmts:
+                        conn.execute(text(stmt))
             seed_database()
             db_status["connected"] = True
-            db_status["engine"] = db.engine.dialect.name
+            db_status["engine"] = dialect
         except Exception as exc:  # pragma: no cover - surfaced via /api/v1/health
             db_status["connected"] = False
             db_status["error"] = str(exc)
