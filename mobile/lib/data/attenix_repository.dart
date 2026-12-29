@@ -37,6 +37,8 @@ class AttenixController extends ChangeNotifier {
   late List<NotificationItem> notifications;
   late List<SubjectCoverage> studentSubjects;
   late List<DepartmentSummary> departments;
+  late List<ManagedAccount> accounts;
+  late List<StudentRosterItem> allStudents;
   late List<String> auditEvents;
 
   AttenixController() {
@@ -179,12 +181,65 @@ class AttenixController extends ChangeNotifier {
           return DepartmentSummary(
             code: '${m['code']}',
             name: '${m['name']}',
+            programmeName: '${m['programme_name'] ?? m['name']}',
+            degreeType: '${m['degree_type'] ?? 'UG'}',
+            courseDuration: '${m['course_duration'] ?? '3 Years'}',
+            numSemesters: (m['num_semesters'] as int?) ?? 6,
             sections: (m['sections'] as int?) ?? 6,
+            departmentEmail: '${m['department_email'] ?? ''}',
+            assignedHod: '${m['assigned_hod'] ?? ''}',
             firstPeriodSubmitted: (m['first_period_submitted'] as int?) ?? 0,
             firstPeriodTotal: (m['first_period_total'] as int?) ?? 6,
             confirmedPresentPct: (m['confirmed_present_pct'] as int?) ?? 90,
             pendingRequests: (m['pending_requests'] as int?) ?? 0,
             isClosedToday: (m['is_closed_today'] as bool?) ?? false,
+          );
+        }).toList();
+      }
+
+      final usersRaw = data['users'] as List<dynamic>?;
+      if (usersRaw != null && usersRaw.isNotEmpty) {
+        accounts = usersRaw.map((e) {
+          final m = e as Map<String, dynamic>;
+          return ManagedAccount(
+            id: (m['id'] as int?) ?? 0,
+            employeeId: '${m['employee_id'] ?? ''}',
+            identifier: '${m['identifier']}',
+            fullName: '${m['full_name']}',
+            tamilName: '${m['tamil_name'] ?? ''}',
+            designation: '${m['designation'] ?? 'Assistant Professor'}',
+            mobileNumber: '${m['mobile_number'] ?? ''}',
+            dateOfJoining: '${m['date_of_joining'] ?? ''}',
+            employmentStatus: '${m['employment_status'] ?? 'Permanent'}',
+            approvalStatus: '${m['approval_status'] ?? 'Approved'}',
+            activeRole: '${m['active_role'] ?? 'faculty'}',
+            department: '${m['department'] ?? 'BCA'}',
+            isActive: (m['is_active'] as bool?) ?? true,
+          );
+        }).toList();
+      }
+
+      final studentsRaw = data['students'] as List<dynamic>?;
+      if (studentsRaw != null && studentsRaw.isNotEmpty) {
+        allStudents = studentsRaw.map((e) {
+          final m = e as Map<String, dynamic>;
+          return StudentRosterItem(
+            id: '${m['id']}',
+            regNo: '${m['reg_no']}',
+            rollNumber: '${m['roll_number'] ?? ''}',
+            name: '${m['name']}',
+            tamilName: '${m['tamil_name'] ?? m['name']}',
+            department: '${m['department'] ?? 'BCA'}',
+            year: '${m['year'] ?? 'III'}',
+            section: '${m['section'] ?? 'A'}',
+            dob: '${m['dob'] ?? ''}',
+            email: '${m['email'] ?? ''}',
+            mobile: '${m['mobile'] ?? ''}',
+            admissionYear: '${m['admission_year'] ?? '2024'}',
+            academicYear: '${m['academic_year'] ?? '2026-2027'}',
+            currentSemester: (m['current_semester'] as int?) ?? 5,
+            effectiveAdmissionDate: '${m['effective_admission_date'] ?? ''}',
+            studentStatus: '${m['student_status'] ?? 'Active'}',
           );
         }).toList();
       }
@@ -516,6 +571,314 @@ class AttenixController extends ChangeNotifier {
     }
   }
 
+  void updateRequest(String id, {required String type, required String reason}) {
+    final req = requests.firstWhere((r) => r.id == id);
+    req.type = type;
+    req.reason = reason;
+    req.timeline.add('Edited on ${_formatNowIst()}');
+    auditEvents.insert(0, 'Edited request $id');
+    notifyListeners();
+    if (!isOffline) {
+      api.patchJson('/requests/$id', {'type': type, 'reason': reason});
+    }
+  }
+
+  void deleteRequest(String id) {
+    requests.removeWhere((r) => r.id == id);
+    auditEvents.insert(0, 'Deleted request $id');
+    notifyListeners();
+    if (!isOffline) {
+      api.deleteJson('/requests/$id');
+    }
+  }
+
+  void updateProfileName(String fullName) {
+    userDisplayName = fullName.trim();
+    auditEvents.insert(0, 'Updated profile display name to $userDisplayName');
+    notifyListeners();
+    if (!isOffline) {
+      api.patchJson('/me', {'full_name': userDisplayName});
+    }
+  }
+
+  // ── Departments CRUD ──
+  void addDepartment(DepartmentSummary dept) {
+    departments.add(dept);
+    auditEvents.insert(0, 'Created department ${dept.code} (${dept.name}, ${dept.degreeType})');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/departments', {
+        'actor_role': activeRole.name,
+        'code': dept.code,
+        'name': dept.name,
+        'programme_name': dept.programmeName,
+        'degree_type': dept.degreeType,
+        'course_duration': dept.courseDuration,
+        'num_semesters': dept.numSemesters,
+        'sections': dept.sections,
+        'department_email': dept.departmentEmail,
+        'assigned_hod': dept.assignedHod,
+        'first_period_total': dept.firstPeriodTotal,
+      });
+    }
+  }
+
+  void updateDepartment(DepartmentSummary dept) {
+    auditEvents.insert(0, 'Updated department ${dept.code}');
+    notifyListeners();
+    if (!isOffline) {
+      api.patchJson('/departments/${dept.code}', {
+        'name': dept.name,
+        'programme_name': dept.programmeName,
+        'degree_type': dept.degreeType,
+        'course_duration': dept.courseDuration,
+        'num_semesters': dept.numSemesters,
+        'sections': dept.sections,
+        'department_email': dept.departmentEmail,
+        'assigned_hod': dept.assignedHod,
+        'is_closed_today': dept.isClosedToday,
+      });
+    }
+  }
+
+  void deleteDepartment(String code) {
+    departments.removeWhere((d) => d.code == code);
+    auditEvents.insert(0, 'Deleted department $code');
+    notifyListeners();
+    if (!isOffline) {
+      api.deleteJson('/departments/$code');
+    }
+  }
+
+  // ── Faculty / Accounts CRUD & Appointment ──
+  void addAccount(ManagedAccount acc) {
+    acc.id = accounts.isEmpty ? 1 : (accounts.map((a) => a.id).reduce((a, b) => a > b ? a : b) + 1);
+    if (activeRole == UserRole.departmentCoordinator && acc.activeRole == 'faculty') {
+      acc.approvalStatus = 'Pending HOD Approval';
+      acc.isActive = false;
+    }
+    accounts.add(acc);
+    auditEvents.insert(0, 'Created ${acc.activeRole} account ${acc.fullName} (${acc.approvalStatus})');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/users', {
+        'actor_role': activeRole.name,
+        'employee_id': acc.employeeId,
+        'identifier': acc.identifier,
+        'full_name': acc.fullName,
+        'designation': acc.designation,
+        'mobile_number': acc.mobileNumber,
+        'date_of_joining': acc.dateOfJoining,
+        'employment_status': acc.employmentStatus,
+        'active_role': acc.activeRole,
+        'department': acc.department,
+      });
+    }
+  }
+
+  void updateAccount(ManagedAccount acc) {
+    auditEvents.insert(0, 'Updated account ${acc.fullName} (${acc.activeRole})');
+    notifyListeners();
+    if (!isOffline) {
+      api.patchJson('/users/${acc.id}', {
+        'employee_id': acc.employeeId,
+        'full_name': acc.fullName,
+        'designation': acc.designation,
+        'mobile_number': acc.mobileNumber,
+        'date_of_joining': acc.dateOfJoining,
+        'employment_status': acc.employmentStatus,
+        'approval_status': acc.approvalStatus,
+        'active_role': acc.activeRole,
+        'department': acc.department,
+        'is_active': acc.isActive,
+      });
+    }
+  }
+
+  void appointRoleToExisting(ManagedAccount acc, String targetRole) {
+    acc.activeRole = targetRole;
+    acc.isActive = true;
+    acc.approvalStatus = 'Approved';
+    if (targetRole == 'departmentAdmin') {
+      for (final d in departments) {
+        if (d.code == acc.department) d.assignedHod = acc.fullName;
+      }
+    }
+    auditEvents.insert(0, 'Appointed ${acc.fullName} as $targetRole (existing account reused)');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/users/appoint', {
+        'actor_role': activeRole.name,
+        'user_id': acc.id,
+        'target_role': targetRole,
+      });
+    }
+  }
+
+  void disableAccount(ManagedAccount acc) {
+    acc.isActive = false;
+    auditEvents.insert(0, 'Disabled account ${acc.fullName} (${acc.activeRole}) by ${activeRole.shortCode}');
+    notifyListeners();
+    if (!isOffline) {
+      api.deleteJson('/users/${acc.id}?actor_role=${activeRole.name}');
+    }
+  }
+
+  // ── Students CRUD & Bulk Upload ──
+  void addStudent(StudentRosterItem st) {
+    allStudents.insert(0, st);
+    auditEvents.insert(0, 'Enrolled student ${st.regNo} (${st.name}) in ${st.department}-${st.year}-${st.section}');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/students', {
+        'actor_role': activeRole.name,
+        'id': st.id,
+        'reg_no': st.regNo,
+        'roll_number': st.rollNumber,
+        'name': st.name,
+        'tamil_name': st.tamilName,
+        'department': st.department,
+        'year': st.year,
+        'section': st.section,
+        'dob': st.dob,
+        'email': st.email,
+        'mobile': st.mobile,
+        'admission_year': st.admissionYear,
+        'academic_year': st.academicYear,
+        'current_semester': st.currentSemester,
+        'effective_admission_date': st.effectiveAdmissionDate,
+        'student_status': st.studentStatus,
+      });
+    }
+  }
+
+  void updateStudent(StudentRosterItem st) {
+    auditEvents.insert(0, 'Updated student ${st.regNo} (${st.name})');
+    notifyListeners();
+    if (!isOffline) {
+      api.patchJson('/students/${st.id}', {
+        'reg_no': st.regNo,
+        'roll_number': st.rollNumber,
+        'name': st.name,
+        'tamil_name': st.tamilName,
+        'department': st.department,
+        'year': st.year,
+        'section': st.section,
+        'dob': st.dob,
+        'email': st.email,
+        'mobile': st.mobile,
+        'admission_year': st.admissionYear,
+        'academic_year': st.academicYear,
+        'current_semester': st.currentSemester,
+        'effective_admission_date': st.effectiveAdmissionDate,
+        'student_status': st.studentStatus,
+      });
+    }
+  }
+
+  void deleteStudent(String id) {
+    allStudents.removeWhere((s) => s.id == id);
+    auditEvents.insert(0, 'Removed student $id');
+    notifyListeners();
+    if (!isOffline) {
+      api.deleteJson('/students/$id?actor_role=${activeRole.name}');
+    }
+  }
+
+  String bulkImportStudents(List<StudentRosterItem> rows) {
+    final existingRegs = allStudents.map((s) => s.regNo.toUpperCase()).toSet();
+    final seen = <String>{};
+    for (final r in rows) {
+      final reg = r.regNo.toUpperCase();
+      if (reg.isEmpty || r.name.trim().isEmpty) {
+        return 'Validation failed: every row needs Registration No. and Name.';
+      }
+      if (existingRegs.contains(reg) || seen.contains(reg)) {
+        return 'Duplicate Registration No. detected: $reg (import aborted).';
+      }
+      seen.add(reg);
+    }
+    allStudents.insertAll(0, rows);
+    auditEvents.insert(0, 'Bulk enrolled ${rows.length} students');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/students/bulk', {
+        'actor_role': activeRole.name,
+        'rows': rows
+            .map((r) => {
+                  'reg_no': r.regNo,
+                  'name': r.name,
+                  'tamil_name': r.tamilName,
+                  'department': r.department,
+                  'year': r.year,
+                  'section': r.section,
+                  'dob': r.dob,
+                  'email': r.email,
+                  'mobile': r.mobile,
+                })
+            .toList(),
+      });
+    }
+    return 'Imported ${rows.length} students successfully.';
+  }
+
+  // ── Sessions / Classes CRUD ──
+  void addSession(SessionModel sess) {
+    sessions.add(sess);
+    auditEvents.insert(0, 'Created session P${sess.period} ${sess.classTitle} (${sess.subject})');
+    notifyListeners();
+    if (!isOffline) {
+      api.postJson('/sessions', {
+        'actor_role': activeRole.name,
+        'id': sess.id,
+        'period': sess.period,
+        'time_range': sess.timeRange,
+        'start_time': sess.startTime,
+        'class_title': sess.classTitle,
+        'subject': sess.subject,
+        'faculty_name': sess.facultyName,
+        'room': sess.room,
+        'department': sess.department,
+        'sections': sess.sections,
+        'is_combined': sess.isCombined,
+        'is_substitute': sess.isSubstitute,
+        'topic': sess.topic,
+      });
+    }
+  }
+
+  void updateSession(SessionModel sess) {
+    auditEvents.insert(0, 'Updated session P${sess.period} ${sess.classTitle}');
+    notifyListeners();
+    if (!isOffline) {
+      api.patchJson('/sessions/${sess.id}', {
+        'period': sess.period,
+        'class_title': sess.classTitle,
+        'subject': sess.subject,
+        'faculty_name': sess.facultyName,
+        'room': sess.room,
+        'time_range': sess.timeRange,
+        'department': sess.department,
+        'topic': sess.topic,
+        'is_substitute': sess.isSubstitute,
+        'is_combined': sess.isCombined,
+      });
+    }
+  }
+
+  bool deleteSession(SessionModel sess) {
+    if (sess.submissionState == SubmissionState.submitted || sess.submissionState == SubmissionState.locked) {
+      return false;
+    }
+    sessions.removeWhere((e) => e.id == sess.id);
+    auditEvents.insert(0, 'Deleted session ${sess.classTitle} (${sess.subject})');
+    notifyListeners();
+    if (!isOffline) {
+      api.deleteJson('/sessions/${sess.id}');
+    }
+    return true;
+  }
+
   String _formatNowIst() {
     final ist = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
     final h = ist.hour > 12 ? ist.hour - 12 : (ist.hour == 0 ? 12 : ist.hour);
@@ -750,11 +1113,17 @@ class AttenixController extends ChangeNotifier {
       SubjectCoverage(code: 'BCA305', name: 'Statistics', attended: 16, recorded: 20, conducted: 24),
     ];
 
-    departments = const [
+    departments = [
       DepartmentSummary(
         code: 'BCA',
         name: 'Computer Applications (BCA)',
+        programmeName: 'B.C.A.',
+        degreeType: 'UG',
+        courseDuration: '3 Years',
+        numSemesters: 6,
         sections: 6,
+        departmentEmail: 'bca@college.edu',
+        assignedHod: 'Dr. Senthil Kumar (HOD)',
         firstPeriodSubmitted: 4,
         firstPeriodTotal: 6,
         confirmedPresentPct: 89,
@@ -763,12 +1132,32 @@ class AttenixController extends ChangeNotifier {
       DepartmentSummary(
         code: 'CS',
         name: 'Computer Science (CS)',
+        programmeName: 'B.Sc. Computer Science',
+        degreeType: 'UG',
+        courseDuration: '3 Years',
+        numSemesters: 6,
         sections: 6,
+        departmentEmail: 'cs@college.edu',
+        assignedHod: '',
         firstPeriodSubmitted: 6,
         firstPeriodTotal: 6,
         confirmedPresentPct: 92,
         pendingRequests: 2,
       ),
+    ];
+
+    accounts = [
+      ManagedAccount(id: 1, employeeId: 'FAC001', identifier: 'kavitha.s@college.edu', fullName: 'Dr. Kavitha Sundaram', designation: 'Professor', mobileNumber: '9876543210', dateOfJoining: '01-06-2020', employmentStatus: 'Permanent', activeRole: 'faculty', department: 'BCA'),
+      ManagedAccount(id: 2, employeeId: 'FAC002', identifier: 'meena.dc@college.edu', fullName: 'Prof. Meena Ramesh', designation: 'Assistant Professor', mobileNumber: '9876543211', dateOfJoining: '01-06-2022', employmentStatus: 'Permanent', activeRole: 'departmentCoordinator', department: 'BCA'),
+      ManagedAccount(id: 3, employeeId: 'FAC003', identifier: 'senthil.hod@college.edu', fullName: 'Dr. Senthil Kumar (HOD)', designation: 'Head of Department', mobileNumber: '9876543212', dateOfJoining: '01-06-2016', employmentStatus: 'Permanent', activeRole: 'departmentAdmin', department: 'BCA'),
+      ManagedAccount(id: 4, employeeId: 'PRN001', identifier: 'principal@college.edu', fullName: 'Dr. Lakshmi Narayanan', designation: 'Principal', mobileNumber: '9876543213', dateOfJoining: '01-06-2012', employmentStatus: 'Permanent', activeRole: 'principal', department: 'All Departments'),
+      ManagedAccount(id: 5, employeeId: 'SA001', identifier: 'admin@college.edu', fullName: 'System Administrator', designation: 'Platform Ops', mobileNumber: '9876543214', dateOfJoining: '01-06-2024', employmentStatus: 'Permanent', activeRole: 'superAdmin', department: 'Platform Ops'),
+    ];
+
+    allStudents = [
+      StudentRosterItem(id: 'III-BCA-A-24001', regNo: '24001', name: 'Ahmed', tamilName: 'அஹ்மத்', department: 'BCA', year: 'III', section: 'A', dob: '20-02-2007'),
+      StudentRosterItem(id: 'III-BCA-B-24002', regNo: '24002', name: 'Akash', tamilName: 'ஆகாஷ்', department: 'BCA', year: 'III', section: 'B', dob: '15-04-2007'),
+      ...sessions[1].roster.take(10),
     ];
 
     auditEvents = [

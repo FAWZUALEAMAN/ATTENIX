@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/attenix_repository.dart';
 import '../models/attenix_models.dart';
+import '../models/permissions.dart';
 import '../theme/attenix_theme.dart';
 import '../widgets/attenix_components.dart';
+import 'crud_sheets.dart';
 import 'faculty_shell.dart';
 import 'notifications_sheet.dart';
 
 /// Adaptive workspace for Principal, Department Admin (HOD),
-/// Department Coordinator (DC), and Super Admin (SA).
+/// Department Coordinator (DC), and Super Admin (SA) with permission-enforced CRUD.
 class AdminShell extends StatefulWidget {
   final AttenixController controller;
   const AdminShell({super.key, required this.controller});
@@ -31,14 +33,14 @@ class _AdminShellState extends State<AdminShell> {
       destinations = const [
         NavigationDestination(icon: Icon(Icons.dns_outlined), label: 'System'),
         NavigationDestination(icon: Icon(Icons.manage_accounts_outlined), label: 'Accounts'),
-        NavigationDestination(icon: Icon(Icons.sync_outlined), label: 'Jobs'),
+        NavigationDestination(icon: Icon(Icons.account_balance_outlined), label: 'Depts'),
         NavigationDestination(icon: Icon(Icons.policy_outlined), label: 'Audit'),
         NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
       ];
       pages = [
         _SuperAdminSystemTab(controller: c),
-        _SuperAdminAccountsTab(controller: c),
-        _SuperAdminJobsTab(controller: c),
+        _AccountsTab(controller: c),
+        _DepartmentsTab(controller: c),
         _AuditTab(controller: c),
         ProfileTab(controller: c),
       ];
@@ -46,15 +48,15 @@ class _AdminShellState extends State<AdminShell> {
       destinations = const [
         NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Overview'),
         NavigationDestination(icon: Icon(Icons.account_balance_outlined), label: 'Departments'),
+        NavigationDestination(icon: Icon(Icons.manage_accounts_outlined), label: 'Accounts'),
         NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Calendar'),
-        NavigationDestination(icon: Icon(Icons.assessment_outlined), label: 'Reports'),
         NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'More'),
       ];
       pages = [
         _AdminOverviewTab(controller: c),
         _DepartmentsTab(controller: c),
+        _AccountsTab(controller: c),
         _CalendarTab(controller: c),
-        _AuditTab(controller: c),
         ProfileTab(controller: c),
       ];
     } else {
@@ -62,14 +64,14 @@ class _AdminShellState extends State<AdminShell> {
       destinations = const [
         NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Overview'),
         NavigationDestination(icon: Icon(Icons.grid_view_outlined), label: 'Classes'),
-        NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Calendar'),
+        NavigationDestination(icon: Icon(Icons.manage_accounts_outlined), label: 'Accounts'),
         NavigationDestination(icon: Icon(Icons.rule_folder_outlined), label: 'Reviews'),
         NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'More'),
       ];
       pages = [
         _AdminOverviewTab(controller: c),
         _TimetableEditorTab(controller: c),
-        _CalendarTab(controller: c),
+        _AccountsTab(controller: c),
         _ReviewsTab(controller: c),
         ProfileTab(controller: c),
       ];
@@ -94,6 +96,11 @@ class _AdminShellState extends State<AdminShell> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Permission matrix',
+            onPressed: () => showPermissionMatrixSheet(context),
+            icon: const Icon(Icons.shield_outlined),
+          ),
           IconButton(
             tooltip: c.s.notifications,
             onPressed: () => showModalBottomSheet<void>(
@@ -183,9 +190,9 @@ class _AdminOverviewTab extends StatelessWidget {
                     children: [
                       Text('Pending decisions', style: Theme.of(context).textTheme.labelSmall),
                       const SizedBox(height: 4),
-                      Text('${c.requests.where((r) => r.status.contains('Pending')).length}',
+                      Text('${c.requests.where((r) => r.status.contains('Pending')).length + c.accounts.where((a) => a.approvalStatus == 'Pending HOD Approval').length}',
                           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AttenixColors.late, fontFeatures: AttenixTheme.tabular)),
-                      const Text('Requests & conflicts', style: TextStyle(fontSize: 12, color: AttenixColors.mutedInk)),
+                      const Text('Requests & approvals', style: TextStyle(fontSize: 12, color: AttenixColors.mutedInk)),
                     ],
                   ),
                 ),
@@ -193,7 +200,7 @@ class _AdminOverviewTab extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         if (!c.workingSaturdayConfirmed)
           Card(
             color: AttenixColors.lateBg,
@@ -220,8 +227,8 @@ class _AdminOverviewTab extends StatelessWidget {
         ...c.departments.map((d) => Card(
               margin: const EdgeInsets.only(bottom: 10),
               child: ListTile(
-                title: Text(d.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('Period I: ${d.firstPeriodSubmitted}/${d.firstPeriodTotal} · Missing: ${d.missingRegisters} · Confirmed present: ${d.confirmedPresentPct}%'),
+                title: Text('${d.name} (${d.degreeType})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('Period I: ${d.firstPeriodSubmitted}/${d.firstPeriodTotal} · HOD: ${d.assignedHod.isEmpty ? 'Unassigned' : d.assignedHod}'),
                 trailing: d.missingRegisters > 0
                     ? StatusChip(label: '${d.missingRegisters} missing', icon: Icons.priority_high_rounded, color: AttenixColors.absent, backgroundColor: AttenixColors.absentBg)
                     : const StatusChip(label: 'Complete', icon: Icons.check_circle_rounded, color: AttenixColors.present, backgroundColor: AttenixColors.presentBg),
@@ -238,26 +245,68 @@ class _DepartmentsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = controller;
+    final canManage = AttenixPermissions.canCreate('add_department', c.activeRole);
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: controller.departments
-          .map((d) => Card(
-                margin: const EdgeInsets.only(bottom: 10),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(d.name, style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      Text('Sections: ${d.sections} · Pending requests: ${d.pendingRequests} · Confirmed attendance: ${d.confirmedPresentPct}%'),
-                      const SizedBox(height: 4),
-                      Text('Missing registers are tracked separately from confirmed absences.', style: Theme.of(context).textTheme.labelSmall),
-                    ],
-                  ),
+      children: [
+        Row(
+          children: [
+            Text('Departments', style: Theme.of(context).textTheme.titleMedium),
+            const Spacer(),
+            if (canManage)
+              ElevatedButton.icon(
+                onPressed: () => showDepartmentSheet(context, c),
+                style: ElevatedButton.styleFrom(minimumSize: const Size(48, 40)),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text('Authority: Super Admin & Principal. Missing registers are separate from absences.', style: Theme.of(context).textTheme.labelSmall),
+        const SizedBox(height: 10),
+        ...c.departments.map((d) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text('${d.code} · ${d.name}', style: Theme.of(context).textTheme.titleMedium)),
+                        StatusChip(label: d.degreeType, icon: Icons.school_outlined, color: AttenixColors.indigo, outlined: true),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text('${d.programmeName} · ${d.courseDuration} · ${d.numSemesters} semesters · ${d.sections} sections'),
+                    Text('HOD: ${d.assignedHod.isEmpty ? 'Not assigned yet' : d.assignedHod}${d.departmentEmail.isNotEmpty ? ' · ${d.departmentEmail}' : ''}', style: Theme.of(context).textTheme.labelSmall),
+                    if (canManage)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton.icon(
+                            onPressed: () => showDepartmentSheet(context, c, existing: d),
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('Edit'),
+                          ),
+                          TextButton.icon(
+                            onPressed: () async {
+                              final ok = await confirmDelete(context, 'Delete ${d.code}?', 'Remove department ${d.name}?');
+                              if (ok) c.deleteDepartment(d.code);
+                            },
+                            style: TextButton.styleFrom(foregroundColor: AttenixColors.absent),
+                            icon: const Icon(Icons.delete_outline, size: 16),
+                            label: const Text('Delete'),
+                          ),
+                        ],
+                      ),
+                  ],
                 ),
-              ))
-          .toList(),
+              ),
+            )),
+      ],
     );
   }
 }
@@ -274,11 +323,11 @@ class _CalendarTab extends StatelessWidget {
       children: [
         Text('Academic calendar controls', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        Card(
+        const Card(
           child: ListTile(
-            title: const Text('Fri 02 Jan · Day Order V', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('Confirmed working day'),
-            trailing: const DayOrderBadge(dayOrder: 5, compact: true),
+            title: Text('Fri 02 Jan · Day Order V', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('Confirmed working day'),
+            trailing: DayOrderBadge(dayOrder: 5, compact: true),
           ),
         ),
         const SizedBox(height: 8),
@@ -310,39 +359,204 @@ class _TimetableEditorTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = controller;
+    final canCreateClass = AttenixPermissions.canCreate('create_classes_sections', c.activeRole);
+    final canAddStudent = AttenixPermissions.canCreate('add_students', c.activeRole);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('6 × 5 Timetable editor & combined classes', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 6),
-        Text('Same-year merged sections share one session ID, room, and teacher workload period with separate section rosters.', style: Theme.of(context).textTheme.bodyMedium),
-        const SizedBox(height: 12),
-        Card(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              columns: const [
-                DataColumn(label: Text('Day Order')),
-                DataColumn(label: Text('P1')),
-                DataColumn(label: Text('P2')),
-                DataColumn(label: Text('P3')),
-                DataColumn(label: Text('P4')),
-                DataColumn(label: Text('P5')),
-              ],
-              rows: List.generate(6, (i) {
-                final roman = ['I', 'II', 'III', 'IV', 'V', 'VI'][i];
-                return DataRow(cells: [
-                  DataCell(Text('DO $roman', style: const TextStyle(fontWeight: FontWeight.w800))),
-                  const DataCell(Text('DS · 204')),
-                  DataCell(Text(i == 3 ? 'ML A+B*' : 'Cloud · L1')),
-                  const DataCell(Text('Stats · 108')),
-                  const DataCell(Text('Tamil · 202')),
-                  const DataCell(Text('Soft Skills')),
-                ]);
-              }),
-            ),
-          ),
+        Row(
+          children: [
+            Text('Classes & sessions', style: Theme.of(context).textTheme.titleMedium),
+            const Spacer(),
+            if (canCreateClass)
+              ElevatedButton.icon(
+                onPressed: () => showSessionSheet(context, c),
+                style: ElevatedButton.styleFrom(minimumSize: const Size(48, 38)),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add class'),
+              ),
+          ],
         ),
+        const SizedBox(height: 8),
+        ...c.sessions.map((s) => Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                title: Text('P${s.period} · ${s.classTitle} — ${s.subject}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                subtitle: Text('${s.room} · ${s.facultyName} · ${s.timeRange}'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit class',
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      onPressed: () => showSessionSheet(context, c, existing: s),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete class',
+                      icon: const Icon(Icons.delete_outline, size: 18, color: AttenixColors.absent),
+                      onPressed: () async {
+                        final ok = await confirmDelete(context, 'Delete session?', 'Remove ${s.classTitle} (${s.subject})? Submitted/locked registers are protected.');
+                        if (!ok) return;
+                        final removed = c.deleteSession(s);
+                        if (!removed && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Submitted/locked registers cannot be deleted.')));
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            )),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Text('Students (${c.allStudents.length})', style: Theme.of(context).textTheme.titleMedium),
+            const Spacer(),
+            if (canAddStudent) ...[
+              OutlinedButton.icon(
+                onPressed: () => showBulkStudentUploadSheet(context, c),
+                style: OutlinedButton.styleFrom(minimumSize: const Size(48, 38), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                icon: const Icon(Icons.upload_file_outlined, size: 16),
+                label: const Text('Bulk'),
+              ),
+              const SizedBox(width: 6),
+              ElevatedButton.icon(
+                onPressed: () => showStudentSheet(context, c),
+                style: ElevatedButton.styleFrom(minimumSize: const Size(48, 38), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                icon: const Icon(Icons.person_add_outlined, size: 16),
+                label: const Text('Add'),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        ...c.allStudents.take(25).map((st) => Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                dense: true,
+                title: Text('${st.regNo} · ${st.name}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('${st.department} · Year ${st.year} · Sec ${st.section} · Sem ${st.currentSemester} · ${st.studentStatus}'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit student',
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      onPressed: () => showStudentSheet(context, c, existing: st),
+                    ),
+                    if (AttenixPermissions.canDisable(c.activeRole, 'student'))
+                      IconButton(
+                        tooltip: 'Remove student',
+                        icon: const Icon(Icons.delete_outline, size: 18, color: AttenixColors.absent),
+                        onPressed: () async {
+                          final ok = await confirmDelete(context, 'Remove student?', 'Remove ${st.name} (${st.regNo})?');
+                          if (ok) c.deleteStudent(st.id);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            )),
+      ],
+    );
+  }
+}
+
+class _AccountsTab extends StatelessWidget {
+  final AttenixController controller;
+  const _AccountsTab({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final canAddFaculty = AttenixPermissions.canCreate('add_faculty', c.activeRole);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            Text('Accounts & roles', style: Theme.of(context).textTheme.titleMedium),
+            const Spacer(),
+            if (canAddFaculty)
+              ElevatedButton.icon(
+                onPressed: () => showFacultySheet(context, c),
+                style: ElevatedButton.styleFrom(minimumSize: const Size(48, 38)),
+                icon: const Icon(Icons.person_add_outlined, size: 18),
+                label: Text(c.activeRole == UserRole.departmentCoordinator ? 'Propose' : 'Add faculty'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'HOD & DC are appointed onto existing faculty accounts (no duplicates).',
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+        const SizedBox(height: 10),
+        ...c.accounts.map((a) {
+          final canDisable = AttenixPermissions.canDisable(c.activeRole, a.activeRole);
+          final pendingApproval = a.approvalStatus == 'Pending HOD Approval';
+          return Card(
+            margin: const EdgeInsets.only(bottom: 10),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${a.fullName}${a.employeeId.isNotEmpty ? ' (${a.employeeId})' : ''}',
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      StatusChip(
+                        label: pendingApproval ? 'Pending HOD' : (a.isActive ? a.activeRole : 'Disabled'),
+                        icon: pendingApproval ? Icons.schedule_rounded : (a.isActive ? Icons.verified_user_outlined : Icons.block_outlined),
+                        color: pendingApproval ? AttenixColors.late : (a.isActive ? AttenixColors.present : AttenixColors.absent),
+                        outlined: pendingApproval,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text('${a.designation} · ${a.department} · ${a.employmentStatus} · ${a.identifier}', style: Theme.of(context).textTheme.labelSmall),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (pendingApproval && (c.activeRole == UserRole.departmentAdmin || c.activeRole == UserRole.principal))
+                        TextButton(
+                          onPressed: () {
+                            a.approvalStatus = 'Approved';
+                            a.isActive = true;
+                            c.updateAccount(a);
+                          },
+                          child: const Text('Approve'),
+                        ),
+                      TextButton(
+                        onPressed: () => showAppointRoleDialog(context, c, a),
+                        child: const Text('Appoint role'),
+                      ),
+                      TextButton(
+                        onPressed: () => showFacultySheet(context, c, existing: a),
+                        child: const Text('Edit'),
+                      ),
+                      if (canDisable && a.isActive)
+                        TextButton(
+                          style: TextButton.styleFrom(foregroundColor: AttenixColors.absent),
+                          onPressed: () async {
+                            final ok = await confirmDelete(context, 'Disable account?', 'Disable ${a.fullName} (${a.activeRole})? Existing history is preserved.');
+                            if (ok) c.disableAccount(a);
+                          },
+                          child: const Text('Disable'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
       ],
     );
   }
@@ -356,9 +570,33 @@ class _ReviewsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final isDc = c.activeRole == UserRole.departmentCoordinator;
+    final pendingFaculty = c.accounts.where((a) => a.approvalStatus == 'Pending HOD Approval').toList();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (pendingFaculty.isNotEmpty) ...[
+          Text('Faculty proposals (DC → HOD)', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ...pendingFaculty.map((a) => Card(
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  title: Text('${a.fullName} (${a.employeeId})', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text('${a.designation} · ${a.department} · ${a.identifier}'),
+                  trailing: !isDc
+                      ? ElevatedButton(
+                          onPressed: () {
+                            a.approvalStatus = 'Approved';
+                            a.isActive = true;
+                            c.updateAccount(a);
+                          },
+                          style: ElevatedButton.styleFrom(minimumSize: const Size(64, 38)),
+                          child: const Text('Approve'),
+                        )
+                      : const StatusChip(label: 'Pending HOD', icon: Icons.schedule_rounded, color: AttenixColors.late, outlined: true),
+                ),
+              )),
+          const SizedBox(height: 12),
+        ],
         Text(isDc ? 'DC Verification queue' : 'HOD Approval queue', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text('DC verifies evidence; HOD approves eligible requests. Self-approvals are blocked.', style: Theme.of(context).textTheme.bodyMedium),
@@ -412,64 +650,32 @@ class _SuperAdminSystemTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: const [
+      children: [
         Card(
           child: ListTile(
-            leading: Icon(Icons.check_circle_rounded, color: AttenixColors.present),
-            title: Text('API health · OK', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('Asia/Kolkata college dates · UTC audit storage'),
+            leading: Icon(controller.apiConnected ? Icons.check_circle_rounded : Icons.cloud_queue_rounded,
+                color: controller.apiConnected ? AttenixColors.present : AttenixColors.late),
+            title: const Text('API health & Neon DB', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(controller.apiStatusLabel),
+            trailing: TextButton(onPressed: () => controller.refreshFromServer(), child: const Text('Sync')),
           ),
         ),
-        SizedBox(height: 10),
-        Card(
+        const SizedBox(height: 10),
+        const Card(
           child: ListTile(
             leading: Icon(Icons.backup_outlined, color: AttenixColors.indigo),
             title: Text('Encrypted backup & restore test', style: TextStyle(fontWeight: FontWeight.w700)),
             subtitle: Text('Last isolated restore verified: 120 registers, 14 attachments reconciled'),
           ),
         ),
-      ],
-    );
-  }
-}
-
-class _SuperAdminAccountsTab extends StatelessWidget {
-  final AttenixController controller;
-  const _SuperAdminAccountsTab({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: const [
-        Card(child: ListTile(title: Text('Dr. Lakshmi Narayanan (Principal)'), subtitle: Text('Active · MFA ready · All Departments'))),
-        SizedBox(height: 8),
-        Card(child: ListTile(title: Text('Dr. Senthil Kumar (HOD · BCA)'), subtitle: Text('Active · Dept Admin scope'))),
-        SizedBox(height: 8),
-        Card(child: ListTile(title: Text('Dr. Kavitha Sundaram (Faculty)'), subtitle: Text('Active · Shared BCA/CS teaching grant'))),
-      ],
-    );
-  }
-}
-
-class _SuperAdminJobsTab extends StatelessWidget {
-  final AttenixController controller;
-  const _SuperAdminJobsTab({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
+        const SizedBox(height: 10),
         Card(
           child: ListTile(
-            title: const Text('Offline sync queue', style: TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: Text('${controller.queuedCount} queued registers awaiting upload'),
-            trailing: ElevatedButton(
-              onPressed: controller.syncQueuedRegisters,
-              style: ElevatedButton.styleFrom(minimumSize: const Size(64, 38)),
-              child: const Text('Retry'),
-            ),
+            leading: const Icon(Icons.shield_outlined, color: AttenixColors.indigo),
+            title: const Text('Account permission matrix & hierarchy', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: const Text('View creation, approval & disablement rules'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => showPermissionMatrixSheet(context),
           ),
         ),
       ],

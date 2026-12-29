@@ -140,7 +140,7 @@ def create_app():
     def add_cors_headers(resp):
         resp.headers["Access-Control-Allow-Origin"] = "*"
         resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
-        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, OPTIONS"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
         return resp
 
     @api_bp.route("/health", methods=["GET"])
@@ -195,11 +195,19 @@ def create_app():
             "user": user.to_dict(),
         })
 
-    @api_bp.route("/me", methods=["GET"])
+    @api_bp.route("/me", methods=["GET", "PATCH"])
     def me():
         user = _get_auth_user()
         if not user:
             return jsonify({"error": "unauthorized"}), 401
+        if request.method == "PATCH":
+            data = request.get_json(silent=True) or {}
+            if "full_name" in data and str(data["full_name"]).strip():
+                user.full_name = str(data["full_name"]).strip()
+            if "tamil_name" in data:
+                user.tamil_name = str(data["tamil_name"]).strip()
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Profile updated: {user.identifier}", actor=user.identifier))
+            db.session.commit()
         return jsonify({"user": user.to_dict()})
 
     @api_bp.route("/bootstrap", methods=["GET"])
@@ -210,6 +218,8 @@ def create_app():
         reqs = AttendanceRequestRecord.query.order_by(AttendanceRequestRecord.created_at_utc.desc()).all()
         notifs = NotificationRecord.query.order_by(NotificationRecord.created_at_utc.desc()).all()
         audits = AuditEvent.query.order_by(AuditEvent.id.desc()).limit(30).all()
+        users = User.query.order_by(User.id.asc()).all()
+        students = Student.query.order_by(Student.reg_no.asc()).all()
 
         return jsonify({
             "mode": "live",
@@ -222,6 +232,18 @@ def create_app():
             },
             "departments": [d.to_dict() for d in depts],
             "sessions": [_serialize_session(s) for s in sessions],
+            "users": [u.to_dict() | {"is_active": u.is_active} for u in users],
+            "students": [
+                {
+                    "id": st.id,
+                    "reg_no": st.reg_no,
+                    "name": st.name,
+                    "tamil_name": st.tamil_name,
+                    "department": st.department,
+                    "section": st.section,
+                }
+                for st in students
+            ],
             "requests": [
                 {
                     "id": r.id,
@@ -468,6 +490,388 @@ def create_app():
         n.unread = False
         db.session.commit()
         return jsonify({"id": n.id, "unread": False})
+
+    # ── Request Edit / Delete (while pending or withdrawn) ──
+    @api_bp.route("/requests/<req_id>", methods=["PATCH", "DELETE"])
+    def request_item(req_id: str):
+        rec = db.session.get(AttendanceRequestRecord, req_id)
+        if not rec:
+            return jsonify({"error": "request_not_found"}), 404
+        if rec.status in ("Approved", "Rejected"):
+            return jsonify({"error": "immutable_after_decision", "message": "Decided requests cannot be modified or deleted."}), 409
+        if request.method == "DELETE":
+            db.session.delete(rec)
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Deleted request {req_id}", actor="user"))
+            db.session.commit()
+            return jsonify({"deleted": req_id})
+        data = request.get_json(silent=True) or {}
+        if "type" in data:
+            rec.req_type = str(data["type"])
+        if "date" in data:
+            rec.date_label = str(data["date"])
+        if "period_label" in data:
+            rec.period_label = str(data["period_label"])
+        if "reason" in data:
+            rec.reason = str(data["reason"])
+        tl = json.loads(rec.timeline_json or "[]")
+        tl.append(f"Edited on {_format_ist_now()}")
+        rec.timeline_json = json.dumps(tl)
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Edited request {req_id}", actor="user"))
+        db.session.commit()
+        return jsonify({"id": rec.id, "status": rec.status})
+
+    # ── Departments CRUD (Super Admin & Principal only) ──
+    @api_bp.route("/departments", methods=["GET", "POST"])
+    def departments_route():
+        from .permissions import check_creation_permission
+        if request.method == "GET":
+            return jsonify({"departments": [d.to_dict() for d in Department.query.order_by(Department.code.asc()).all()]})
+        data = request.get_json(silent=True) or {}
+        actor_role = str(data.get("actor_role") or "principal")
+        if check_creation_permission("add_department", actor_role) != "allow":
+            return jsonify({"error": "permission_denied", "message": "Only Super Admin and Principal can add departments."}), 403
+        code = str(data.get("code") or "").strip().upper()
+        name = str(data.get("name") or "").strip()
+        if not code or not name:
+            return jsonify({"error": "code_and_name_required"}), 400
+        if Department.query.filter_by(code=code).first():
+            return jsonify({"error": "department_exists"}), 409
+        dept = Department(
+            code=code,
+            name=name,
+            programme_name=str(data.get("programme_name") or name).strip(),
+            degree_type=str(data.get("degree_type") or "UG").strip().upper(),
+            course_duration=str(data.get("course_duration") or "3 Years").strip(),
+            num_semesters=int(data.get("num_semesters", 6)),
+            sections_count=int(data.get("sections", 4)),
+            department_email=str(data.get("department_email") or "").strip(),
+            assigned_hod=str(data.get("assigned_hod") or "").strip(),
+            first_period_submitted=int(data.get("first_period_submitted", 0)),
+            first_period_total=int(data.get("first_period_total", data.get("sections", 4))),
+            confirmed_present_pct=int(data.get("confirmed_present_pct", 0)),
+            pending_requests=int(data.get("pending_requests", 0)),
+            is_closed_today=bool(data.get("is_closed_today", False)),
+        )
+        db.session.add(dept)
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Created department {code} ({name}, {dept.degree_type})", actor=actor_role))
+        db.session.commit()
+        return jsonify(dept.to_dict()), 201
+
+    @api_bp.route("/departments/<code>", methods=["PATCH", "DELETE"])
+    def department_item(code: str):
+        dept = Department.query.filter_by(code=code.upper()).first()
+        if not dept:
+            return jsonify({"error": "department_not_found"}), 404
+        if request.method == "DELETE":
+            db.session.delete(dept)
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Deleted department {code.upper()}", actor="admin"))
+            db.session.commit()
+            return jsonify({"deleted": code.upper()})
+        data = request.get_json(silent=True) or {}
+        for field in ("name", "programme_name", "degree_type", "course_duration", "department_email", "assigned_hod"):
+            if field in data:
+                setattr(dept, field, str(data[field]).strip())
+        if "num_semesters" in data:
+            dept.num_semesters = int(data["num_semesters"])
+        if "sections" in data:
+            dept.sections_count = int(data["sections"])
+        if "first_period_total" in data:
+            dept.first_period_total = int(data["first_period_total"])
+        if "is_closed_today" in data:
+            dept.is_closed_today = bool(data["is_closed_today"])
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated department {dept.code}", actor="admin"))
+        db.session.commit()
+        return jsonify(dept.to_dict())
+
+    # ── Students / Roster CRUD & Bulk Upload ──
+    @api_bp.route("/students", methods=["GET", "POST"])
+    def students_route():
+        from .permissions import check_creation_permission
+        if request.method == "GET":
+            q = Student.query.order_by(Student.reg_no.asc()).all()
+            return jsonify({"students": [st.to_dict() for st in q]})
+        data = request.get_json(silent=True) or {}
+        actor_role = str(data.get("actor_role") or "departmentCoordinator")
+        if check_creation_permission("add_students", actor_role) != "allow":
+            return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or DC can add students."}), 403
+        reg_no = str(data.get("reg_no") or "").strip().upper()
+        name = str(data.get("name") or "").strip()
+        dept = str(data.get("department") or "BCA").strip().upper()
+        sec = str(data.get("section") or "A").strip().upper()
+        if not reg_no or not name:
+            return jsonify({"error": "reg_no_and_name_required"}), 400
+        if Student.query.filter_by(reg_no=reg_no).first():
+            return jsonify({"error": "reg_no_exists"}), 409
+        sid = str(data.get("id") or f"{dept}-{sec}-{reg_no}")
+        st = Student(
+            id=sid,
+            reg_no=reg_no,
+            roll_number=str(data.get("roll_number") or "").strip(),
+            name=name,
+            tamil_name=str(data.get("tamil_name") or name).strip(),
+            department=dept,
+            year=str(data.get("year") or "III").strip().upper(),
+            section=sec,
+            dob=str(data.get("dob") or "").strip(),
+            email=str(data.get("email") or "").strip(),
+            mobile=str(data.get("mobile") or "").strip(),
+            admission_year=str(data.get("admission_year") or "2024").strip(),
+            academic_year=str(data.get("academic_year") or "2026-2027").strip(),
+            current_semester=int(data.get("current_semester", 5)),
+            effective_admission_date=str(data.get("effective_admission_date") or "").strip(),
+            student_status=str(data.get("student_status") or "Active").strip(),
+        )
+        db.session.add(st)
+        session_id = data.get("session_id")
+        if session_id and db.session.get(SessionRecord, session_id):
+            db.session.add(SessionRosterLink(session_id=session_id, student_id=sid, mark="unmarked"))
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Enrolled student {reg_no} ({name}) in {dept}-{st.year}-{sec}", actor=actor_role))
+        db.session.commit()
+        return jsonify(st.to_dict()), 201
+
+    @api_bp.route("/students/bulk", methods=["POST"])
+    def students_bulk():
+        """Bulk import matching: S.No | Registration No. | Name | Department | Year | Section | DOB | Email | Mobile"""
+        from .permissions import check_creation_permission
+        data = request.get_json(silent=True) or {}
+        actor_role = str(data.get("actor_role") or "departmentCoordinator")
+        if check_creation_permission("bulk_upload_students", actor_role) != "allow":
+            return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or DC can bulk upload students."}), 403
+        rows = data.get("rows") or []
+        errors: list[dict] = []
+        seen_regs: set[str] = set()
+        valid_students: list[Student] = []
+
+        for idx, row in enumerate(rows, start=1):
+            reg_no = str(row.get("reg_no") or "").strip().upper()
+            name = str(row.get("name") or "").strip()
+            dept = str(row.get("department") or "BCA").strip().upper()
+            year = str(row.get("year") or "III").strip().upper()
+            sec = str(row.get("section") or "A").strip().upper()
+            if not reg_no or not name:
+                errors.append({"row": idx, "error": "Missing Registration No. or Name"})
+                continue
+            if reg_no in seen_regs or Student.query.filter_by(reg_no=reg_no).first():
+                errors.append({"row": idx, "reg_no": reg_no, "error": "Duplicate Registration No."})
+                continue
+            seen_regs.add(reg_no)
+            valid_students.append(Student(
+                id=f"{dept}-{sec}-{reg_no}",
+                reg_no=reg_no,
+                name=name,
+                tamil_name=str(row.get("tamil_name") or name).strip(),
+                department=dept,
+                year=year,
+                section=sec,
+                dob=str(row.get("dob") or "").strip(),
+                email=str(row.get("email") or "").strip(),
+                mobile=str(row.get("mobile") or "").strip(),
+                admission_year=str(row.get("admission_year") or "2024").strip(),
+                academic_year=str(row.get("academic_year") or "2026-2027").strip(),
+                current_semester=int(row.get("current_semester", 5)),
+                effective_admission_date=str(row.get("effective_admission_date") or "").strip(),
+                student_status="Active",
+            ))
+
+        if errors:
+            # Never commit an import with unresolved duplicate or invalid identifiers
+            return jsonify({"error": "validation_failed", "errors": errors, "imported": 0}), 400
+
+        db.session.add_all(valid_students)
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Bulk enrolled {len(valid_students)} students", actor=actor_role))
+        db.session.commit()
+        return jsonify({"imported": len(valid_students), "students": [s.to_dict() for s in valid_students]}), 201
+
+    @api_bp.route("/students/<student_id>", methods=["PATCH", "DELETE"])
+    def student_item(student_id: str):
+        from .permissions import can_disable_account
+        st = db.session.get(Student, student_id)
+        if not st:
+            return jsonify({"error": "student_not_found"}), 404
+        if request.method == "DELETE":
+            actor_role = request.args.get("actor_role") or "departmentAdmin"
+            if not can_disable_account(actor_role, "student"):
+                return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or authorised DC can remove students."}), 403
+            SessionRosterLink.query.filter_by(student_id=student_id).delete()
+            db.session.delete(st)
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Removed student {st.reg_no}", actor=actor_role))
+            db.session.commit()
+            return jsonify({"deleted": student_id})
+        data = request.get_json(silent=True) or {}
+        for field in ("reg_no", "roll_number", "name", "tamil_name", "department", "year", "section", "dob", "email", "mobile", "admission_year", "academic_year", "effective_admission_date", "student_status"):
+            if field in data:
+                setattr(st, field, str(data[field]).strip())
+        if "current_semester" in data:
+            st.current_semester = int(data["current_semester"])
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated student {st.reg_no}", actor="admin"))
+        db.session.commit()
+        return jsonify(st.to_dict())
+
+    # ── Sessions / Classes CRUD ──
+    @api_bp.route("/sessions", methods=["GET", "POST"])
+    def sessions_route():
+        from .permissions import check_creation_permission
+        if request.method == "GET":
+            return jsonify({"sessions": [_serialize_session(s) for s in SessionRecord.query.order_by(SessionRecord.period.asc()).all()]})
+        data = request.get_json(silent=True) or {}
+        actor_role = str(data.get("actor_role") or "departmentAdmin")
+        if check_creation_permission("create_classes_sections", actor_role) != "allow":
+            return jsonify({"error": "permission_denied", "message": "Only Principal, HOD, or DC can create classes/sections."}), 403
+        period = int(data.get("period", 1))
+        class_title = str(data.get("class_title") or "").strip()
+        subject = str(data.get("subject") or "").strip()
+        if not class_title or not subject:
+            return jsonify({"error": "class_title_and_subject_required"}), 400
+        sid = str(data.get("id") or f"S-CUSTOM-{int(datetime.now(timezone.utc).timestamp())}")
+        sess = SessionRecord(
+            id=sid,
+            period=period,
+            time_range=str(data.get("time_range") or "03:00 – 03:50"),
+            start_time=str(data.get("start_time") or "03:00 PM"),
+            class_title=class_title,
+            subject=subject,
+            faculty_name=str(data.get("faculty_name") or "Assigned Faculty"),
+            room=str(data.get("room") or "Room 101"),
+            department=str(data.get("department") or "BCA"),
+            sections_csv=",".join(data.get("sections", ["A"])) if isinstance(data.get("sections"), list) else str(data.get("sections_csv") or "A"),
+            is_combined=bool(data.get("is_combined", False)),
+            is_substitute=bool(data.get("is_substitute", False)),
+            is_mandatory=bool(data.get("is_mandatory", False)),
+            activity_type=str(data.get("activity_type") or "Same as scheduled"),
+            topic=str(data.get("topic") or ""),
+        )
+        db.session.add(sess)
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Created session P{period} {class_title} ({subject})", actor=actor_role))
+        db.session.commit()
+        return jsonify(_serialize_session(sess)), 201
+
+    @api_bp.route("/sessions/<session_id>", methods=["PATCH", "DELETE"])
+    def session_item(session_id: str):
+        sess = db.session.get(SessionRecord, session_id)
+        if not sess:
+            return jsonify({"error": "session_not_found"}), 404
+        if request.method == "DELETE":
+            if sess.submission_state in ("submitted", "locked"):
+                return jsonify({"error": "cannot_delete_submitted_register", "message": "Submitted or locked registers cannot be deleted."}), 409
+            SessionRosterLink.query.filter_by(session_id=session_id).delete()
+            db.session.delete(sess)
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Deleted session {sess.class_title} ({sess.subject})", actor="admin"))
+            db.session.commit()
+            return jsonify({"deleted": session_id})
+        data = request.get_json(silent=True) or {}
+        for field in ("class_title", "subject", "faculty_name", "room", "time_range", "start_time", "department", "topic", "remarks", "activity_type", "change_reason"):
+            if field in data:
+                setattr(sess, field, str(data[field]))
+        if "period" in data:
+            sess.period = int(data["period"])
+        if "is_substitute" in data:
+            sess.is_substitute = bool(data["is_substitute"])
+        if "is_combined" in data:
+            sess.is_combined = bool(data["is_combined"])
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated session {sess.id} ({sess.class_title})", actor="admin"))
+        db.session.commit()
+        return jsonify(_serialize_session(sess))
+
+    # ── Users / Faculty Accounts CRUD & Role Appointment ──
+    @api_bp.route("/users", methods=["GET", "POST"])
+    def users_route():
+        from werkzeug.security import generate_password_hash
+        from .permissions import check_creation_permission
+        if request.method == "GET":
+            return jsonify({"users": [u.to_dict() for u in User.query.order_by(User.id.asc()).all()]})
+        data = request.get_json(silent=True) or {}
+        actor_role = str(data.get("actor_role") or "principal")
+        target_role = str(data.get("active_role") or "faculty")
+        action = "appoint_principal" if target_role == "principal" else "add_faculty"
+        perm = check_creation_permission(action, actor_role)
+        if perm == "deny":
+            return jsonify({"error": "permission_denied", "message": f"{actor_role} cannot create {target_role} accounts."}), 403
+        approval_status = "Pending HOD Approval" if perm == "approval_required" else "Approved"
+
+        identifier = str(data.get("identifier") or "").strip().lower()
+        full_name = str(data.get("full_name") or "").strip()
+        if not identifier or not full_name:
+            return jsonify({"error": "identifier_and_name_required"}), 400
+        if User.query.filter_by(identifier=identifier).first():
+            return jsonify({"error": "user_exists", "message": "Account already exists. Appoint HOD/DC onto the existing faculty account instead."}), 409
+
+        u = User(
+            identifier=identifier,
+            employee_id=str(data.get("employee_id") or "").strip() or None,
+            full_name=full_name,
+            tamil_name=str(data.get("tamil_name") or "").strip(),
+            designation=str(data.get("designation") or "Assistant Professor").strip(),
+            mobile_number=str(data.get("mobile_number") or "").strip(),
+            date_of_joining=str(data.get("date_of_joining") or "").strip(),
+            employment_status=str(data.get("employment_status") or "Permanent").strip(),
+            approval_status=approval_status,
+            password_hash=generate_password_hash(str(data.get("password") or "TempPass@2026")),
+            roles=target_role,
+            active_role=target_role,
+            department=str(data.get("department") or "BCA"),
+            is_active=approval_status == "Approved",
+        )
+        db.session.add(u)
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Created account {identifier} ({target_role}, {approval_status})", actor=actor_role))
+        db.session.commit()
+        return jsonify(u.to_dict()), 201
+
+    @api_bp.route("/users/appoint", methods=["POST"])
+    def appoint_role():
+        """Appoint Principal (SA), HOD (Principal), or DC (Principal/HOD) onto an existing faculty account."""
+        from .permissions import check_creation_permission
+        data = request.get_json(silent=True) or {}
+        actor_role = str(data.get("actor_role") or "principal")
+        target_role = str(data.get("target_role") or "departmentCoordinator")
+        user_id = data.get("user_id")
+        action_map = {"principal": "appoint_principal", "departmentAdmin": "appoint_hod", "departmentCoordinator": "appoint_dc"}
+        action = action_map.get(target_role)
+        if not action or check_creation_permission(action, actor_role) != "allow":
+            return jsonify({"error": "permission_denied", "message": f"{actor_role} is not authorised to appoint {target_role}."}), 403
+        u = db.session.get(User, int(user_id)) if user_id is not None else None
+        if not u:
+            return jsonify({"error": "user_not_found"}), 404
+        roles = set(u.role_list())
+        roles.add(target_role)
+        u.roles = ",".join(sorted(roles))
+        u.active_role = target_role
+        u.is_active = True
+        u.approval_status = "Approved"
+        if target_role == "departmentAdmin":
+            dept = Department.query.filter_by(code=u.department).first()
+            if dept:
+                dept.assigned_hod = u.full_name
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Appointed {u.full_name} as {target_role} (no duplicate created)", actor=actor_role))
+        db.session.commit()
+        return jsonify(u.to_dict())
+
+    @api_bp.route("/users/<int:user_id>", methods=["PATCH", "DELETE"])
+    def user_item(user_id: int):
+        from .permissions import can_disable_account
+        u = db.session.get(User, user_id)
+        if not u:
+            return jsonify({"error": "user_not_found"}), 404
+        if request.method == "DELETE":
+            actor_role = request.args.get("actor_role") or "superAdmin"
+            if not can_disable_account(actor_role, u.active_role):
+                return jsonify({"error": "permission_denied", "message": f"{actor_role} cannot disable {u.active_role} accounts."}), 403
+            u.is_active = False
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Disabled account {u.identifier} ({u.active_role})", actor=actor_role))
+            db.session.commit()
+            return jsonify({"deactivated": user_id, "is_active": False})
+        data = request.get_json(silent=True) or {}
+        for field in ("full_name", "tamil_name", "employee_id", "designation", "mobile_number", "date_of_joining", "employment_status", "approval_status", "department"):
+            if field in data:
+                setattr(u, field, str(data[field]).strip())
+        if "active_role" in data and str(data["active_role"]).strip():
+            u.active_role = str(data["active_role"]).strip()
+            if u.active_role not in u.role_list():
+                u.roles = f"{u.roles},{u.active_role}".strip(",")
+        if "is_active" in data:
+            u.is_active = bool(data["is_active"])
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated account {u.identifier}", actor="admin"))
+        db.session.commit()
+        return jsonify(u.to_dict())
 
     app.register_blueprint(api_bp)
 

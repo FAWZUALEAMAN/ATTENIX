@@ -458,13 +458,71 @@ class _StudentRequestsTab extends StatelessWidget {
                     Text(r.reason, style: Theme.of(context).textTheme.bodyMedium),
                     const SizedBox(height: 6),
                     Text(r.timeline.last, style: Theme.of(context).textTheme.labelSmall),
-                    if (r.status.startsWith('Pending'))
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () => c.withdrawRequest(r.id),
-                          child: const Text('Withdraw'),
-                        ),
+                    if (r.status.startsWith('Pending') || r.status == 'Withdrawn')
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (r.status.startsWith('Pending'))
+                            TextButton(
+                              onPressed: () {
+                                String editType = r.type;
+                                final reasonCtrl = TextEditingController(text: r.reason);
+                                showModalBottomSheet<void>(
+                                  context: context,
+                                  isScrollControlled: true,
+                                  showDragHandle: true,
+                                  builder: (ctx) => Padding(
+                                    padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+                                    child: StatefulBuilder(
+                                      builder: (ctx, setS) => Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          Text('Edit request', style: Theme.of(ctx).textTheme.titleLarge),
+                                          const SizedBox(height: 12),
+                                          DropdownButtonFormField<String>(
+                                            initialValue: editType,
+                                            decoration: const InputDecoration(labelText: 'Request type'),
+                                            items: const [
+                                              DropdownMenuItem(value: 'Leave', child: Text('Leave')),
+                                              DropdownMenuItem(value: 'Medical Leave', child: Text('Medical Leave')),
+                                              DropdownMenuItem(value: 'On-Duty (OD)', child: Text('On-Duty (OD)')),
+                                              DropdownMenuItem(value: 'Early Exit', child: Text('Early Exit')),
+                                              DropdownMenuItem(value: 'Attendance Correction', child: Text('Attendance Correction')),
+                                              DropdownMenuItem(value: 'Late Exemption', child: Text('Late Exemption')),
+                                              DropdownMenuItem(value: 'Grievance', child: Text('Grievance')),
+                                            ],
+                                            onChanged: (v) => setS(() => editType = v ?? editType),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          TextField(controller: reasonCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Reason')),
+                                          const SizedBox(height: 12),
+                                          ElevatedButton(
+                                            onPressed: () {
+                                              c.updateRequest(r.id, type: editType, reason: reasonCtrl.text.trim());
+                                              Navigator.pop(ctx);
+                                            },
+                                            child: const Text('Save changes'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: const Text('Edit'),
+                            ),
+                          if (r.status.startsWith('Pending'))
+                            TextButton(
+                              onPressed: () => c.withdrawRequest(r.id),
+                              child: const Text('Withdraw'),
+                            ),
+                          TextButton(
+                            onPressed: () => c.deleteRequest(r.id),
+                            style: TextButton.styleFrom(foregroundColor: AttenixColors.absent),
+                            child: const Text('Delete'),
+                          ),
+                        ],
                       ),
                   ],
                 ),

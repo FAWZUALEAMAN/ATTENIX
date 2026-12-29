@@ -113,19 +113,41 @@ extension SubmissionStateExt on SubmissionState {
 
 class StudentRosterItem {
   final String id;
-  final String regNo;
-  final String name;
-  final String tamilName;
-  final String section; // 'A' or 'B'
+  String regNo;
+  String rollNumber;
+  String name;
+  String tamilName;
+  String department;
+  String year; // 'I', 'II', 'III'
+  String section; // 'A' or 'B'
+  String dob;
+  String email;
+  String mobile;
+  String admissionYear;
+  String academicYear;
+  int currentSemester;
+  String effectiveAdmissionDate;
+  String studentStatus;
   AttendanceMark mark;
   String? arrivalTime; // e.g. "09:34 AM"
 
   StudentRosterItem({
     required this.id,
     required this.regNo,
+    this.rollNumber = '',
     required this.name,
     required this.tamilName,
+    this.department = 'BCA',
+    this.year = 'III',
     required this.section,
+    this.dob = '',
+    this.email = '',
+    this.mobile = '',
+    this.admissionYear = '2024',
+    this.academicYear = '2026-2027',
+    this.currentSemester = 5,
+    this.effectiveAdmissionDate = '',
+    this.studentStatus = 'Active',
     this.mark = AttendanceMark.unmarked,
     this.arrivalTime,
   });
@@ -133,9 +155,20 @@ class StudentRosterItem {
   StudentRosterItem copy() => StudentRosterItem(
         id: id,
         regNo: regNo,
+        rollNumber: rollNumber,
         name: name,
         tamilName: tamilName,
+        department: department,
+        year: year,
         section: section,
+        dob: dob,
+        email: email,
+        mobile: mobile,
+        admissionYear: admissionYear,
+        academicYear: academicYear,
+        currentSemester: currentSemester,
+        effectiveAdmissionDate: effectiveAdmissionDate,
+        studentStatus: studentStatus,
         mark: mark,
         arrivalTime: arrivalTime,
       );
@@ -143,17 +176,17 @@ class StudentRosterItem {
 
 class SessionModel {
   final String id;
-  final int period; // 1..5
-  final String timeRange;
-  final String startTime; // e.g. "09:00 AM"
-  final String classTitle;
-  final String subject;
-  final String facultyName;
-  final String room;
-  final bool isCombined;
-  final bool isSubstitute;
-  final bool isMandatory;
-  final String department;
+  int period; // 1..5
+  String timeRange;
+  String startTime; // e.g. "09:00 AM"
+  String classTitle;
+  String subject;
+  String facultyName;
+  String room;
+  bool isCombined;
+  bool isSubstitute;
+  bool isMandatory;
+  String department;
   final List<String> sections; // ['A', 'B']
   final List<StudentRosterItem> roster;
   String sessionStatus; // 'conducted', 'cancelled', 'rescheduled'
@@ -215,12 +248,12 @@ class SessionModel {
 
 class AttendanceRequest {
   final String id;
-  final String type; // Leave, Medical, OD, Early Exit, Correction, Exemption, Grievance
-  final String date;
-  final String periodLabel;
+  String type; // Leave, Medical, OD, Early Exit, Correction, Exemption, Grievance
+  String date;
+  String periodLabel;
   final String applicantName;
   final String department;
-  final String reason;
+  String reason;
   final bool hasAttachment;
   String status; // Pending DC, Verified (Pending DA), Approved, Rejected, Withdrawn
   String decisionNote;
@@ -284,19 +317,31 @@ class SubjectCoverage {
 }
 
 class DepartmentSummary {
-  final String code;
-  final String name;
-  final int sections;
-  final int firstPeriodSubmitted;
-  final int firstPeriodTotal;
-  final int confirmedPresentPct;
-  final int pendingRequests;
-  final bool isClosedToday;
+  String code;
+  String name;
+  String programmeName;
+  String degreeType; // UG / PG
+  String courseDuration;
+  int numSemesters;
+  int sections;
+  String departmentEmail;
+  String assignedHod;
+  int firstPeriodSubmitted;
+  int firstPeriodTotal;
+  int confirmedPresentPct;
+  int pendingRequests;
+  bool isClosedToday;
 
-  const DepartmentSummary({
+  DepartmentSummary({
     required this.code,
     required this.name,
+    this.programmeName = '',
+    this.degreeType = 'UG',
+    this.courseDuration = '3 Years',
+    this.numSemesters = 6,
     required this.sections,
+    this.departmentEmail = '',
+    this.assignedHod = '',
     required this.firstPeriodSubmitted,
     required this.firstPeriodTotal,
     required this.confirmedPresentPct,
@@ -305,4 +350,36 @@ class DepartmentSummary {
   });
 
   int get missingRegisters => firstPeriodTotal - firstPeriodSubmitted;
+}
+
+class ManagedAccount {
+  int id;
+  String employeeId;
+  String identifier;
+  String fullName;
+  String tamilName;
+  String designation;
+  String mobileNumber;
+  String dateOfJoining;
+  String employmentStatus; // Permanent / Temporary / Guest
+  String approvalStatus; // Approved / Pending HOD Approval
+  String activeRole;
+  String department;
+  bool isActive;
+
+  ManagedAccount({
+    required this.id,
+    this.employeeId = '',
+    required this.identifier,
+    required this.fullName,
+    this.tamilName = '',
+    this.designation = 'Assistant Professor',
+    this.mobileNumber = '',
+    this.dateOfJoining = '',
+    this.employmentStatus = 'Permanent',
+    this.approvalStatus = 'Approved',
+    required this.activeRole,
+    required this.department,
+    this.isActive = true,
+  });
 }

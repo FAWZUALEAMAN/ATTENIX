@@ -3,6 +3,7 @@ import '../data/attenix_repository.dart';
 import '../models/attenix_models.dart';
 import '../theme/attenix_theme.dart';
 import '../widgets/attenix_components.dart';
+import 'crud_sheets.dart';
 import 'notifications_sheet.dart';
 import 'take_attendance_screen.dart';
 
@@ -271,13 +272,23 @@ class _FacultyClassesTab extends StatelessWidget {
               child: ListTile(
                 title: Text('${s.classTitle} — ${s.subject}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text('${s.department} · ${s.totalCount} students · ${s.isCombined ? 'Shared session (1 workload period)' : 'Regular slot'}'),
-                trailing: ElevatedButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => TakeAttendanceScreen(controller: controller, session: s)),
-                  ),
-                  style: ElevatedButton.styleFrom(minimumSize: const Size(70, 40)),
-                  child: const Text('Open'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit session details',
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      onPressed: () => showSessionSheet(context, controller, existing: s),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => TakeAttendanceScreen(controller: controller, session: s)),
+                      ),
+                      style: ElevatedButton.styleFrom(minimumSize: const Size(64, 38)),
+                      child: const Text('Open'),
+                    ),
+                  ],
                 ),
               ),
             )),
@@ -467,6 +478,32 @@ class ProfileTab extends StatelessWidget {
                       Text('${c.activeRole.label} · ${c.activeDepartment}', style: Theme.of(context).textTheme.bodyMedium),
                     ],
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Edit display name',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () {
+                    final ctrl = TextEditingController(text: c.userDisplayName);
+                    showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Edit profile name'),
+                        content: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'Display name')),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                          ElevatedButton(
+                            onPressed: () {
+                              if (ctrl.text.trim().isNotEmpty) {
+                                c.updateProfileName(ctrl.text.trim());
+                              }
+                              Navigator.pop(ctx);
+                            },
+                            child: const Text('Save'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

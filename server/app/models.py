@@ -16,8 +16,14 @@ class User(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     identifier = db.Column(db.String(160), unique=True, nullable=False, index=True)
+    employee_id = db.Column(db.String(40), nullable=True, index=True)
     full_name = db.Column(db.String(160), nullable=False)
     tamil_name = db.Column(db.String(160), nullable=False, default="")
+    designation = db.Column(db.String(120), nullable=False, default="Assistant Professor")
+    mobile_number = db.Column(db.String(40), nullable=False, default="")
+    date_of_joining = db.Column(db.String(32), nullable=False, default="")
+    employment_status = db.Column(db.String(32), nullable=False, default="Permanent")  # Permanent/Temporary/Guest
+    approval_status = db.Column(db.String(40), nullable=False, default="Approved")  # Approved/Pending HOD Approval
     password_hash = db.Column(db.String(256), nullable=False)
     roles = db.Column(db.String(256), nullable=False, default="faculty")  # comma-separated
     active_role = db.Column(db.String(48), nullable=False, default="faculty")
@@ -32,11 +38,18 @@ class User(db.Model):
         return {
             "id": self.id,
             "identifier": self.identifier,
+            "employee_id": self.employee_id or f"FAC{self.id:03d}",
             "full_name": self.full_name,
             "tamil_name": self.tamil_name,
+            "designation": self.designation,
+            "mobile_number": self.mobile_number,
+            "date_of_joining": self.date_of_joining,
+            "employment_status": self.employment_status,
+            "approval_status": self.approval_status,
             "roles": self.role_list(),
             "active_role": self.active_role,
             "department": self.department,
+            "is_active": self.is_active,
         }
 
 
@@ -46,7 +59,13 @@ class Department(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     code = db.Column(db.String(24), unique=True, nullable=False)
     name = db.Column(db.String(160), nullable=False)
+    programme_name = db.Column(db.String(160), nullable=False, default="")
+    degree_type = db.Column(db.String(16), nullable=False, default="UG")  # UG / PG
+    course_duration = db.Column(db.String(32), nullable=False, default="3 Years")
+    num_semesters = db.Column(db.Integer, nullable=False, default=6)
     sections_count = db.Column(db.Integer, nullable=False, default=6)
+    department_email = db.Column(db.String(160), nullable=False, default="")
+    assigned_hod = db.Column(db.String(160), nullable=False, default="")
     first_period_submitted = db.Column(db.Integer, nullable=False, default=0)
     first_period_total = db.Column(db.Integer, nullable=False, default=6)
     confirmed_present_pct = db.Column(db.Integer, nullable=False, default=90)
@@ -57,7 +76,13 @@ class Department(db.Model):
         return {
             "code": self.code,
             "name": self.name,
+            "programme_name": self.programme_name or self.name,
+            "degree_type": self.degree_type,
+            "course_duration": self.course_duration,
+            "num_semesters": self.num_semesters,
             "sections": self.sections_count,
+            "department_email": self.department_email,
+            "assigned_hod": self.assigned_hod,
             "first_period_submitted": self.first_period_submitted,
             "first_period_total": self.first_period_total,
             "confirmed_present_pct": self.confirmed_present_pct,
@@ -81,10 +106,40 @@ class Student(db.Model):
 
     id = db.Column(db.String(40), primary_key=True)
     reg_no = db.Column(db.String(40), unique=True, nullable=False, index=True)
+    roll_number = db.Column(db.String(40), nullable=False, default="")
     name = db.Column(db.String(160), nullable=False)
     tamil_name = db.Column(db.String(160), nullable=False, default="")
     department = db.Column(db.String(40), nullable=False)
+    year = db.Column(db.String(16), nullable=False, default="III")
     section = db.Column(db.String(16), nullable=False)
+    dob = db.Column(db.String(32), nullable=False, default="")
+    email = db.Column(db.String(160), nullable=False, default="")
+    mobile = db.Column(db.String(40), nullable=False, default="")
+    admission_year = db.Column(db.String(16), nullable=False, default="2024")
+    academic_year = db.Column(db.String(32), nullable=False, default="2026-2027")
+    current_semester = db.Column(db.Integer, nullable=False, default=5)
+    effective_admission_date = db.Column(db.String(32), nullable=False, default="")
+    student_status = db.Column(db.String(32), nullable=False, default="Active")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "reg_no": self.reg_no,
+            "roll_number": self.roll_number,
+            "name": self.name,
+            "tamil_name": self.tamil_name,
+            "department": self.department,
+            "year": self.year,
+            "section": self.section,
+            "dob": self.dob,
+            "email": self.email,
+            "mobile": self.mobile,
+            "admission_year": self.admission_year,
+            "academic_year": self.academic_year,
+            "current_semester": self.current_semester,
+            "effective_admission_date": self.effective_admission_date,
+            "student_status": self.student_status,
+        }
 
 
 class SessionRecord(db.Model):
