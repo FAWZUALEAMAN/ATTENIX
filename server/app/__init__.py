@@ -1661,4 +1661,10 @@ def create_app():
             connected = False
         return render_template("console.html", connected=connected, engine=engine, counts=counts)
 
+    @app.route("/public-policy")
+    @app.route("/privacy")
+    @app.route("/privacy-policy")
+    def public_policy():
+        return render_template("public_policy.html")
+
     return app

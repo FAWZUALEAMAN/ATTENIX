@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Privacy &amp; Public Policy — ATTENIX</title>
+  <link rel="icon" type="image/png" href="/static/img/attenix_icon.png">
+  <style>
+    :root {
+      --navy: #090B1F;
+      --navy-2: #142143;
+      --indigo: #4938C9;
+      --mint: #80E6CD;
+      --bg: #F4F6FB;
+      --surface: #FFFFFF;
+      --line: #E0E6F2;
+      --ink: #142143;
+      --muted: #51607D;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, var(--navy) 0%, var(--navy-2) 100%);
+      color: #fff;
+      padding: 14px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header-inner {
+      max-inline-size: 900px;
+      margin-inline: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header img { height: 28px; display: block; }
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255,255,255,.14);
+      color: #fff;
+      text-decoration: none;
+      padding: 7px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .back-btn:hover { background: rgba(255,255,255,.22); }
+    main {
+      max-inline-size: 900px;
+      margin: 24px auto;
+      padding: 0 16px 48px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 28px;
+      margin-block-end: 18px;
+      box-shadow: 0 1px 4px rgba(20, 33, 67, .05);
+    }
+    .pill {
+      display: inline-block;
+      background: #ECE9FC;
+      color: var(--indigo);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    h1 { margin: 0 0 8px; font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.02em; }
+    h2 {
+      margin: 24px 0 8px;
+      font-size: 1.12rem;
+      color: var(--navy-2);
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 6px;
+    }
+    p { margin: 8px 0; color: #243252; font-size: 0.96rem; }
+    ul { margin: 8px 0 8px 20px; padding: 0; color: #243252; font-size: 0.95rem; }
+    li { margin-bottom: 6px; }
+    .meta { color: var(--muted); font-size: 0.88rem; margin-bottom: 14px; }
+    .highlight {
+      background: #E5F6EF;
+      border: 1px solid #A9E3C9;
+      color: #0B5D3E;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      font-size: 0.93rem;
+      font-weight: 600;
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      padding: 16px;
+    }
+    footer a { color: var(--indigo); text-decoration: none; font-weight: 600; }
+    @media (max-width: 600px) {
+      .card { padding: 20px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <a href="/"><img src="/static/img/attenix_logo_dark.png" alt="ATTENIX"></a>
+      <a class="back-btn" href="/">← Back to Web Console</a>
+    </div>
+  </header>
+
+  <main>
+    <article class="card">
+      <span class="pill">Privacy &amp; Public Policy</span>
+      <h1>ATTENIX Privacy Policy</h1>
+      <p class="meta"><strong>Applies to:</strong> ATTENIX Android Application &amp; ATTENIX Web Console (<code>https://attenix.onrender.com</code>)<br>
+      <strong>Effective Date:</strong> December 30, 2026 &nbsp;·&nbsp; <strong>Last Updated:</strong> December 30, 2026</p>
+
+      <div class="highlight">
+        ATTENIX is a single-college academic attendance and administration platform. We do <strong>not</strong> sell personal data, display advertisements, collect biometric data, or track GPS location.
+      </div>
+
+      <h2>1. Information We Collect</h2>
+      <p>Only information required by the college for academic attendance and account administration is stored:</p>
+      <ul>
+        <li><strong>Account &amp; Identity Data:</strong> Full name, Tamil name (optional), username / login ID, employee ID or student registration/roll number, date of birth (used for initial authentication as <code>DDMMYYYY</code>), department, designation, year, class/section, and academic year/semester.</li>
+        <li><strong>Contact &amp; Optional Profile Data:</strong> Institutional or personal email, mobile number, address, short bio, and optional profile image (uploaded or linked by the user).</li>
+        <li><strong>Attendance &amp; Academic Records:</strong> Period-wise attendance marks (Present, Absent, Late, OD), arrival timestamps, topics taught, session details, attendance correction/leave/OD requests, and review decisions.</li>
+        <li><strong>Security &amp; Audit Logs:</strong> Sign-in events, account/role changes, cross-department access approvals, and register submission/edit timestamps in UTC (displayed in <code>Asia/Kolkata</code> IST).</li>
+      </ul>
+
+      <h2>2. What We Do Not Collect</h2>
+      <ul>
+        <li>No biometric data (fingerprint, face scan, or voiceprint).</li>
+        <li>No GPS or background location tracking.</li>
+        <li>No advertising identifiers, third-party ad networks, or data-broker tracking.</li>
+        <li>No public self-registration — accounts are created only by authorized college administrators and staff.</li>
+      </ul>
+
+      <h2>3. How We Use Information</h2>
+      <ul>
+        <li>To authenticate authorized users and enforce role-based permissions (Super Admin, Principal, DA/HOD, DC, Faculty, and Student).</li>
+        <li>To record, verify, sync, and report daily class attendance across the college's rolling 6-day Day Order schedule.</li>
+        <li>To maintain immutable audit trails for submitted/locked attendance registers and administrative actions.</li>
+        <li>To allow non-Super-Admin users to manage their own profile details and credentials securely.</li>
+      </ul>
+
+      <h2>4. Department Data Isolation &amp; Access Control</h2>
+      <p>ATTENIX enforces strict server-side data isolation across every department:</p>
+      <ul>
+        <li>Students can view only their own record and attendance information.</li>
+        <li>Staff (Faculty, DC, DA/HOD) can view student records only for their own department by default.</li>
+        <li>Cross-department access is blocked unless the target department's <strong>DA/HOD</strong> approves access or its <strong>DC</strong> enables access for specific years and classes/sections only. All grants can be edited or revoked at any time.</li>
+        <li>Principal retains college-wide academic oversight; Super Admin manages technical and institutional setup without direct student-creation privileges.</li>
+      </ul>
+
+      <h2>5. Storage, Security &amp; Data Integrity</h2>
+      <ul>
+        <li><strong>Encryption in Transit:</strong> All communication between the Android app, website, and API uses HTTPS/TLS.</li>
+        <li><strong>Password Security:</strong> Passwords are stored exclusively as salted cryptographic hashes — plaintext passwords are never stored, logged, or displayed.</li>
+        <li><strong>Database Hosting:</strong> Application data is stored in PostgreSQL (Neon) and served via our Render web service.</li>
+        <li><strong>Record Integrity:</strong> Submitted and locked attendance registers and audit logs are preserved to ensure accurate academic records.</li>
+      </ul>
+
+      <h2>6. Profile Updates, Retention &amp; Deletion</h2>
+      <ul>
+        <li><strong>Self-Service Updates:</strong> All users (except Super Admin) can update their profile image, username, display name, Tamil name, mobile number, email (for students), address, bio, and password inside the app or web console.</li>
+        <li><strong>Account Disablement &amp; Removal:</strong> Authorized administrators can disable accounts while preserving institutional attendance history, or delete records as permitted by college policy.</li>
+        <li><strong>Data Requests:</strong> For corrections, data access inquiries, or deletion requests regarding academic records, please contact your college's Department Admin (HOD), Principal, or System Administrator.</li>
+      </ul>
+
+      <h2>7. Third-Party Services</h2>
+      <p>ATTENIX uses only essential infrastructure providers to operate the platform:</p>
+      <ul>
+        <li><strong>Render</strong> — backend API and web console hosting.</li>
+        <li><strong>Neon PostgreSQL</strong> — managed relational database storage.</li>
+        <li><strong>GitHub Releases</strong> — distribution of the ATTENIX Android application package (<code>.apk</code>).</li>
+      </ul>
+
+      <h2>8. Children's &amp; Student Privacy</h2>
+      <p>Student records are managed exclusively by authorized educational personnel under institutional oversight for academic attendance tracking. No student data is shared with advertisers or external marketing platforms.</p>
+
+      <h2>9. Changes to This Policy</h2>
+      <p>This policy may be updated as institutional policies or platform features evolve. The latest version will always be published at <code>/public-policy</code> on the ATTENIX website.</p>
+    </article>
+  </main>
+
+  <footer>
+    ATTENIX &nbsp;·&nbsp; <a href="/">Web Console</a> &nbsp;·&nbsp; <a href="/public-policy">Privacy &amp; Public Policy</a>
+  </footer>
+</body>
+</html>
