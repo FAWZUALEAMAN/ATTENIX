@@ -342,13 +342,35 @@ def create_app():
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
         return resp
 
+    def _safe_int(val, default: int) -> int:
+        try:
+            if val is None or str(val).strip() == "":
+                return default
+            return int(val)
+        except Exception:
+            return default
+
+    def _verify_hash(stored_hash: str | None, candidate: str) -> bool:
+        if not stored_hash:
+            return False
+        try:
+            return check_password_hash(stored_hash, candidate)
+        except Exception:
+            return False
+
     @api_bp.errorhandler(Exception)
     def handle_api_error(exc):
+        import traceback
         from werkzeug.exceptions import HTTPException
         if isinstance(exc, HTTPException):
             return jsonify({"error": exc.name.lower().replace(" ", "_"), "message": exc.description}), exc.code
         db.session.rollback()
-        return jsonify({"error": "internal_server_error", "message": "An unexpected server error occurred."}), 500
+        traceback.print_exc()
+        return jsonify({
+            "error": "internal_server_error",
+            "message": f"Server error ({type(exc).__name__}). Please try again.",
+            "detail": str(exc)[:240],
+        }), 500
 
     @api_bp.route("/health", methods=["GET"])
     def health():
@@ -401,7 +423,7 @@ def create_app():
         ).first()
 
         if user:
-            pw_ok = check_password_hash(user.password_hash, password)
+            pw_ok = _verify_hash(user.password_hash, password)
             if not pw_ok and user.active_role != "superAdmin" and user.dob:
                 # Also accept DOB normalized as DDMMYYYY
                 if _dob_to_password(password) == _dob_to_password(user.dob) and len(_dob_to_password(password)) == 8:
@@ -431,7 +453,7 @@ def create_app():
         if student:
             pw_ok = False
             if student.password_hash:
-                pw_ok = check_password_hash(student.password_hash, password)
+                pw_ok = _verify_hash(student.password_hash, password)
             if not pw_ok:
                 expected_dob_pw = _dob_to_password(student.dob)
                 provided_pw = _dob_to_password(password)
@@ -488,7 +510,7 @@ def create_app():
             curr_pw = str(data.get("current_password") or "")
             if ident and curr_pw:
                 cand = User.query.filter_by(identifier=ident, is_active=True).first()
-                if cand and check_password_hash(cand.password_hash, curr_pw):
+                if cand and _verify_hash(cand.password_hash, curr_pw):
                     user = cand
         if not user:
             return jsonify({"error": "unauthorized", "message": "Valid session token or current password required."}), 401
@@ -558,7 +580,7 @@ def create_app():
             if len(new_pw) < 6:
                 return jsonify({"error": "weak_password", "message": "New password must be at least 6 characters."}), 400
             if is_student:
-                pw_ok = bool(student.password_hash and check_password_hash(student.password_hash, curr_pw))
+                pw_ok = bool(student.password_hash and _verify_hash(student.password_hash, curr_pw))
                 if not pw_ok:
                     dob_pw = _dob_to_password(student.dob)
                     pw_ok = bool(dob_pw and len(dob_pw) == 8 and _dob_to_password(curr_pw) == dob_pw)
@@ -566,7 +588,7 @@ def create_app():
                     return jsonify({"error": "invalid_current_password", "message": "Current password (or DOB DDMMYYYY) is incorrect."}), 400
                 student.password_hash = generate_password_hash(new_pw)
             else:
-                pw_ok = check_password_hash(user.password_hash, curr_pw)
+                pw_ok = _verify_hash(user.password_hash, curr_pw)
                 if not pw_ok and user.dob:
                     dob_pw = _dob_to_password(user.dob)
                     pw_ok = bool(dob_pw and len(dob_pw) == 8 and _dob_to_password(curr_pw) == dob_pw)
@@ -1043,14 +1065,14 @@ def create_app():
             programme_name=str(data.get("programme_name") or name).strip(),
             degree_type=str(data.get("degree_type") or "UG").strip().upper(),
             course_duration=str(data.get("course_duration") or "3 Years").strip(),
-            num_semesters=int(data.get("num_semesters", 6)),
-            sections_count=int(data.get("sections", 4)),
+            num_semesters=_safe_int(data.get("num_semesters"), 6),
+            sections_count=_safe_int(data.get("sections"), 4),
             department_email=str(data.get("department_email") or "").strip(),
             assigned_hod=str(data.get("assigned_hod") or "").strip(),
-            first_period_submitted=int(data.get("first_period_submitted", 0)),
-            first_period_total=int(data.get("first_period_total", data.get("sections", 4))),
-            confirmed_present_pct=int(data.get("confirmed_present_pct", 0)),
-            pending_requests=int(data.get("pending_requests", 0)),
+            first_period_submitted=_safe_int(data.get("first_period_submitted"), 0),
+            first_period_total=_safe_int(data.get("first_period_total"), _safe_int(data.get("sections"), 4)),
+            confirmed_present_pct=_safe_int(data.get("confirmed_present_pct"), 0),
+            pending_requests=_safe_int(data.get("pending_requests"), 0),
             is_closed_today=bool(data.get("is_closed_today", False)),
         )
         db.session.add(dept)
@@ -1073,11 +1095,11 @@ def create_app():
             if field in data:
                 setattr(dept, field, str(data[field]).strip())
         if "num_semesters" in data:
-            dept.num_semesters = int(data["num_semesters"])
+            dept.num_semesters = _safe_int(data["num_semesters"], dept.num_semesters)
         if "sections" in data:
-            dept.sections_count = int(data["sections"])
+            dept.sections_count = _safe_int(data["sections"], dept.sections_count)
         if "first_period_total" in data:
-            dept.first_period_total = int(data["first_period_total"])
+            dept.first_period_total = _safe_int(data["first_period_total"], dept.first_period_total)
         if "is_closed_today" in data:
             dept.is_closed_today = bool(data["is_closed_today"])
         db.session.add(AuditEvent(message=f"{_format_ist_now()} · Updated department {dept.code}", actor="admin"))

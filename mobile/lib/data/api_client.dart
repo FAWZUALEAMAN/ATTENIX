@@ -27,12 +27,13 @@ class AttenixApiClient {
   Future<Map<String, dynamic>?> _request(
     String method,
     String path,
-    Map<String, dynamic>? body,
-  ) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    Map<String, dynamic>? body, {
+    int attempt = 0,
+  }) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
     try {
       final uri = Uri.parse('$baseUrl$path');
-      final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 25));
+      final req = await client.openUrl(method, uri).timeout(const Duration(seconds: 30));
       req.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
       if (authToken != null && authToken!.isNotEmpty) {
         req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $authToken');
@@ -40,16 +41,33 @@ class AttenixApiClient {
       if (body != null) {
         req.write(jsonEncode(body));
       }
-      final resp = await req.close().timeout(const Duration(seconds: 25));
+      final resp = await req.close().timeout(const Duration(seconds: 30));
       final text = await resp.transform(utf8.decoder).join();
-      if (text.isEmpty) return {'_statusCode': resp.statusCode};
-      final decoded = jsonDecode(text);
-      if (decoded is Map<String, dynamic>) {
-        decoded['_statusCode'] = resp.statusCode;
-        return decoded;
+      if ((resp.statusCode == 502 || resp.statusCode == 503 || resp.statusCode == 504) && attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        return await _request(method, path, body, attempt: 1);
       }
-      return {'_statusCode': resp.statusCode, 'data': decoded};
+      if (text.isEmpty) return {'_statusCode': resp.statusCode};
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is Map<String, dynamic>) {
+          decoded['_statusCode'] = resp.statusCode;
+          return decoded;
+        }
+        return {'_statusCode': resp.statusCode, 'data': decoded};
+      } catch (_) {
+        return {
+          '_statusCode': resp.statusCode,
+          'message': resp.statusCode >= 500
+              ? 'Server is waking up (${resp.statusCode}). Please wait a moment and try again.'
+              : 'Unexpected response (${resp.statusCode}).',
+        };
+      }
     } catch (_) {
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        return _request(method, path, body, attempt: 1);
+      }
       return null;
     } finally {
       client.close(force: true);
