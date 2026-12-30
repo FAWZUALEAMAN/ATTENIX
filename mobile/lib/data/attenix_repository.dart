@@ -17,6 +17,13 @@ class AttenixController extends ChangeNotifier {
   UserRole activeRole = UserRole.superAdmin;
   List<UserRole> authorizedRoles = [UserRole.superAdmin];
   String userDisplayName = 'Super admin';
+  String userUsername = '';
+  String userTamilName = '';
+  String userMobile = '';
+  String userEmail = '';
+  String userAddress = '';
+  String userBio = '';
+  String userProfileImage = '';
   String activeDepartment = 'Platform Ops';
   int currentDayOrder = 1; // Day Order I
   int selectedPeriod = 1;
@@ -149,8 +156,7 @@ class AttenixController extends ChangeNotifier {
     api.authToken = res['access_token'] as String?;
     final user = res['user'] as Map<String, dynamic>?;
     if (user != null) {
-      userDisplayName = (user['full_name'] as String?) ?? trimmedId;
-      activeDepartment = (user['department'] as String?) ?? 'Platform Ops';
+      _applyUserProfile(user, fallbackId: trimmedId);
       final roles = (user['roles'] as List<dynamic>?)?.map((e) => _parseRole('$e')).toList();
       if (roles != null && roles.isNotEmpty) {
         authorizedRoles = roles;
@@ -165,6 +171,68 @@ class AttenixController extends ChangeNotifier {
     apiStatusLabel = 'Live · attenix.onrender.com';
     notifyListeners();
     await refreshFromServer();
+    return null;
+  }
+
+  void _applyUserProfile(Map<String, dynamic> user, {String fallbackId = ''}) {
+    userDisplayName = (user['full_name'] as String?) ?? (fallbackId.isNotEmpty ? fallbackId : userDisplayName);
+    userUsername = (user['username'] as String?) ?? (user['identifier'] as String?) ?? userUsername;
+    userTamilName = (user['tamil_name'] as String?) ?? '';
+    userMobile = (user['mobile_number'] as String?) ?? (user['mobile'] as String?) ?? '';
+    userEmail = (user['email'] as String?) ?? '';
+    userAddress = (user['address'] as String?) ?? '';
+    userBio = (user['bio'] as String?) ?? '';
+    userProfileImage = (user['profile_image'] as String?) ?? '';
+    activeDepartment = (user['department'] as String?) ?? activeDepartment;
+  }
+
+  Future<void> fetchMyProfile() async {
+    if (isOffline) return;
+    final res = await api.getJson('/me');
+    if (res != null && res['_statusCode'] == 200 && res['user'] is Map<String, dynamic>) {
+      _applyUserProfile(res['user'] as Map<String, dynamic>);
+      notifyListeners();
+    }
+  }
+
+  Future<String?> updateMyProfile({
+    String? username,
+    String? fullName,
+    String? tamilName,
+    String? mobileNumber,
+    String? email,
+    String? address,
+    String? bio,
+    String? profileImage,
+    String? currentPassword,
+    String? newPassword,
+  }) async {
+    final body = <String, dynamic>{};
+    if (username != null) body['username'] = username.trim();
+    if (fullName != null && fullName.trim().isNotEmpty) body['full_name'] = fullName.trim();
+    if (tamilName != null) body['tamil_name'] = tamilName.trim();
+    if (mobileNumber != null) body['mobile_number'] = mobileNumber.trim();
+    if (email != null) body['email'] = email.trim();
+    if (address != null) body['address'] = address.trim();
+    if (bio != null) body['bio'] = bio.trim();
+    if (profileImage != null) body['profile_image'] = profileImage.trim();
+    if (newPassword != null && newPassword.trim().isNotEmpty) {
+      body['current_password'] = (currentPassword ?? '').trim();
+      body['new_password'] = newPassword.trim();
+    }
+    if (isOffline) return 'Connect to the internet to update your profile.';
+    final res = await api.patchJson('/me', body);
+    if (res == null) return 'Server unreachable. Please try again.';
+    if (res['_statusCode'] != 200) {
+      return (res['message'] as String?) ?? 'Could not update profile.';
+    }
+    if (res['access_token'] is String && (res['access_token'] as String).isNotEmpty) {
+      api.authToken = res['access_token'] as String;
+    }
+    if (res['user'] is Map<String, dynamic>) {
+      _applyUserProfile(res['user'] as Map<String, dynamic>);
+    }
+    notifyListeners();
     return null;
   }
 

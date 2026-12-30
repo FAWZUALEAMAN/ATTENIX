@@ -29,6 +29,9 @@ class User(db.Model):
     roles = db.Column(db.String(256), nullable=False, default="faculty")  # comma-separated
     active_role = db.Column(db.String(48), nullable=False, default="faculty")
     department = db.Column(db.String(80), nullable=False, default="")
+    profile_image = db.Column(db.Text, nullable=False, default="")
+    address = db.Column(db.Text, nullable=False, default="")
+    bio = db.Column(db.String(280), nullable=False, default="")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     must_change_password = db.Column(db.Boolean, nullable=False, default=False)
     created_at_utc = db.Column(db.DateTime(timezone=True), nullable=False, default=utc_now)
@@ -52,6 +55,9 @@ class User(db.Model):
             "roles": self.role_list(),
             "active_role": self.active_role,
             "department": self.department,
+            "profile_image": self.profile_image or "",
+            "address": self.address or "",
+            "bio": self.bio or "",
             "is_active": self.is_active,
             "must_change_password": self.must_change_password,
         }
@@ -124,12 +130,18 @@ class Student(db.Model):
     current_semester = db.Column(db.Integer, nullable=False, default=5)
     effective_admission_date = db.Column(db.String(32), nullable=False, default="")
     student_status = db.Column(db.String(32), nullable=False, default="Active")
+    username = db.Column(db.String(120), nullable=True, index=True)
+    password_hash = db.Column(db.String(256), nullable=False, default="")
+    profile_image = db.Column(db.Text, nullable=False, default="")
+    address = db.Column(db.Text, nullable=False, default="")
+    bio = db.Column(db.String(280), nullable=False, default="")
 
     def to_dict(self) -> dict:
         return {
             "id": self.id,
             "reg_no": self.reg_no,
             "roll_number": self.roll_number,
+            "username": self.username or self.reg_no,
             "name": self.name,
             "tamil_name": self.tamil_name,
             "department": self.department,
@@ -143,6 +155,9 @@ class Student(db.Model):
             "current_semester": self.current_semester,
             "effective_admission_date": self.effective_admission_date,
             "student_status": self.student_status,
+            "profile_image": self.profile_image or "",
+            "address": self.address or "",
+            "bio": self.bio or "",
         }
 
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import '../data/attenix_repository.dart';
 import '../models/attenix_models.dart';
@@ -493,49 +494,48 @@ class ProfileTab extends StatelessWidget {
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: AttenixColors.indigo,
-                  child: Text(c.activeRole.shortCode, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(c.userDisplayName, style: Theme.of(context).textTheme.titleMedium),
-                      Text('${c.activeRole.label} · ${c.activeDepartment}', style: Theme.of(context).textTheme.bodyMedium),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Edit display name',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () {
-                    final ctrl = TextEditingController(text: c.userDisplayName);
-                    showDialog<void>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Edit profile name'),
-                        content: TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'Display name')),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-                          ElevatedButton(
-                            onPressed: () {
-                              if (ctrl.text.trim().isNotEmpty) {
-                                c.updateProfileName(ctrl.text.trim());
-                              }
-                              Navigator.pop(ctx);
-                            },
-                            child: const Text('Save'),
-                          ),
+                Row(
+                  children: [
+                    _buildProfileAvatar(c),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(c.userDisplayName, style: Theme.of(context).textTheme.titleMedium),
+                          if (c.userUsername.isNotEmpty && c.userUsername != c.userDisplayName)
+                            Text('@${c.userUsername}', style: Theme.of(context).textTheme.labelSmall),
+                          Text('${c.activeRole.label} · ${c.activeDepartment}', style: Theme.of(context).textTheme.bodyMedium),
                         ],
                       ),
-                    );
-                  },
+                    ),
+                    if (c.activeRole != UserRole.superAdmin)
+                      IconButton(
+                        tooltip: 'Edit profile',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => _showEditProfileSheet(context, c),
+                      ),
+                  ],
                 ),
+                if (c.userBio.isNotEmpty || c.userMobile.isNotEmpty || c.userAddress.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  const Divider(height: 1),
+                  const SizedBox(height: 8),
+                  if (c.userBio.isNotEmpty) Text(c.userBio, style: Theme.of(context).textTheme.bodySmall),
+                  if (c.userMobile.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('Mobile: ${c.userMobile}', style: Theme.of(context).textTheme.labelSmall),
+                    ),
+                  if (c.userAddress.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text('Address: ${c.userAddress}', style: Theme.of(context).textTheme.labelSmall),
+                    ),
+                ],
               ],
             ),
           ),
@@ -601,3 +601,203 @@ class ProfileTab extends StatelessWidget {
     );
   }
 }
+
+Widget _buildProfileAvatar(AttenixController c) {
+  final raw = c.userProfileImage.trim();
+  if (raw.startsWith('data:image/')) {
+    try {
+      final comma = raw.indexOf(',');
+      if (comma != -1) {
+        final bytes = base64Decode(raw.substring(comma + 1));
+        return CircleAvatar(
+          radius: 26,
+          backgroundImage: MemoryImage(bytes),
+          backgroundColor: AttenixColors.indigo,
+        );
+      }
+    } catch (_) {}
+  }
+  if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    return CircleAvatar(
+      radius: 26,
+      backgroundImage: NetworkImage(raw),
+      backgroundColor: AttenixColors.indigo,
+    );
+  }
+  return CircleAvatar(
+    radius: 26,
+    backgroundColor: AttenixColors.indigo,
+    child: Text(c.activeRole.shortCode, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+  );
+}
+
+void _showEditProfileSheet(BuildContext context, AttenixController c) {
+  final usernameCtrl = TextEditingController(text: c.userUsername);
+  final nameCtrl = TextEditingController(text: c.userDisplayName);
+  final tamilCtrl = TextEditingController(text: c.userTamilName);
+  final mobileCtrl = TextEditingController(text: c.userMobile);
+  final emailCtrl = TextEditingController(text: c.userEmail);
+  final addressCtrl = TextEditingController(text: c.userAddress);
+  final bioCtrl = TextEditingController(text: c.userBio);
+  final imgCtrl = TextEditingController(
+    text: c.userProfileImage.startsWith('data:') ? '' : c.userProfileImage,
+  );
+  final currPwCtrl = TextEditingController();
+  final newPwCtrl = TextEditingController();
+  bool saving = false;
+
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setSheet) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 24,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Edit profile', style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: 10),
+              TextField(
+                controller: imgCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Profile image URL (optional)',
+                  hintText: 'https://... (or upload image on website)',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: usernameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Username (login ID, separate from name)',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Full name *',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: tamilCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Tamil name (optional)',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: mobileCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Mobile number',
+                  isDense: true,
+                ),
+              ),
+              if (c.activeRole == UserRole.student) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email',
+                    isDense: true,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              TextField(
+                controller: addressCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Address',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: bioCtrl,
+                maxLength: 280,
+                decoration: const InputDecoration(
+                  labelText: 'Bio / about',
+                  isDense: true,
+                ),
+              ),
+              const Divider(height: 20),
+              const Text('Change password (optional)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: currPwCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Current password / DOB (DDMMYYYY)',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: newPwCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'New password (min 6 chars)',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final name = nameCtrl.text.trim();
+                        if (name.isEmpty) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(content: Text('Full name is required.')),
+                          );
+                          return;
+                        }
+                        setSheet(() => saving = true);
+                        final err = await c.updateMyProfile(
+                          username: usernameCtrl.text.trim(),
+                          fullName: name,
+                          tamilName: tamilCtrl.text.trim(),
+                          mobileNumber: mobileCtrl.text.trim(),
+                          email: c.activeRole == UserRole.student ? emailCtrl.text.trim() : null,
+                          address: addressCtrl.text.trim(),
+                          bio: bioCtrl.text.trim(),
+                          profileImage: imgCtrl.text.trim().isNotEmpty ? imgCtrl.text.trim() : null,
+                          currentPassword: currPwCtrl.text.trim(),
+                          newPassword: newPwCtrl.text.trim(),
+                        );
+                        if (!ctx.mounted) return;
+                        setSheet(() => saving = false);
+                        if (err != null) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(err)));
+                          return;
+                        }
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Profile updated successfully.')),
+                        );
+                      },
+                child: Text(saving ? 'Saving…' : 'Save profile'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+

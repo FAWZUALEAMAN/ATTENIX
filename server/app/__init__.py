@@ -80,6 +80,9 @@ def create_app():
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS employment_status VARCHAR(32) NOT NULL DEFAULT 'Permanent'",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS approval_status VARCHAR(40) NOT NULL DEFAULT 'Approved'",
                     "ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE users ADD COLUMN IF NOT EXISTS bio VARCHAR(280) NOT NULL DEFAULT ''",
                     # departments
                     "ALTER TABLE departments ADD COLUMN IF NOT EXISTS programme_name VARCHAR(160) NOT NULL DEFAULT ''",
                     "ALTER TABLE departments ADD COLUMN IF NOT EXISTS degree_type VARCHAR(16) NOT NULL DEFAULT 'UG'",
@@ -98,6 +101,11 @@ def create_app():
                     "ALTER TABLE students ADD COLUMN IF NOT EXISTS current_semester INTEGER NOT NULL DEFAULT 5",
                     "ALTER TABLE students ADD COLUMN IF NOT EXISTS effective_admission_date VARCHAR(32) NOT NULL DEFAULT ''",
                     "ALTER TABLE students ADD COLUMN IF NOT EXISTS student_status VARCHAR(32) NOT NULL DEFAULT 'Active'",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS username VARCHAR(120)",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS password_hash VARCHAR(256) NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS profile_image TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS address TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE students ADD COLUMN IF NOT EXISTS bio VARCHAR(280) NOT NULL DEFAULT ''",
                     # department_access_grants
                     "ALTER TABLE department_access_grants ADD COLUMN IF NOT EXISTS allowed_years VARCHAR(64) NOT NULL DEFAULT ''",
                     "ALTER TABLE department_access_grants ADD COLUMN IF NOT EXISTS allowed_sections VARCHAR(64) NOT NULL DEFAULT ''",
@@ -410,20 +418,26 @@ def create_app():
                 "user": user.to_dict(),
             })
 
-        # 2. Try Student table by Registration No., Roll No., or Email with DOB (DDMMYYYY)
+        # 2. Try Student table by Registration No., Roll No., Username, or Email with custom password or DOB (DDMMYYYY)
         student = Student.query.filter(
             db.or_(
                 func.lower(Student.reg_no) == ident_lower,
                 func.lower(func.coalesce(Student.roll_number, "")) == ident_lower,
+                func.lower(func.coalesce(Student.username, "")) == ident_lower,
                 func.lower(func.coalesce(Student.email, "")) == ident_lower,
             )
         ).first()
 
         if student:
-            expected_dob_pw = _dob_to_password(student.dob)
-            provided_pw = _dob_to_password(password)
-            if not expected_dob_pw or len(expected_dob_pw) != 8 or provided_pw != expected_dob_pw:
-                return jsonify({"error": "invalid_credentials", "message": "Invalid Student ID or DOB (format: DDMMYYYY)."}), 401
+            pw_ok = False
+            if student.password_hash:
+                pw_ok = check_password_hash(student.password_hash, password)
+            if not pw_ok:
+                expected_dob_pw = _dob_to_password(student.dob)
+                provided_pw = _dob_to_password(password)
+                pw_ok = bool(expected_dob_pw and len(expected_dob_pw) == 8 and provided_pw == expected_dob_pw)
+            if not pw_ok:
+                return jsonify({"error": "invalid_credentials", "message": "Invalid Student ID/username or password (default: DOB as DDMMYYYY)."}), 401
             now = datetime.now(timezone.utc)
             token = jwt.encode(
                 {
@@ -444,11 +458,17 @@ def create_app():
                 "must_change_password": False,
                 "user": {
                     "id": student.id,
-                    "identifier": student.reg_no,
+                    "identifier": student.username or student.reg_no,
+                    "username": student.username or student.reg_no,
                     "reg_no": student.reg_no,
                     "full_name": student.name,
                     "tamil_name": student.tamil_name,
+                    "email": student.email,
+                    "mobile_number": student.mobile,
                     "dob": student.dob,
+                    "profile_image": student.profile_image or "",
+                    "address": student.address or "",
+                    "bio": student.bio or "",
                     "roles": ["student"],
                     "active_role": "student",
                     "department": student.department,
@@ -483,18 +503,138 @@ def create_app():
 
     @api_bp.route("/me", methods=["GET", "PATCH"])
     def me():
-        user = _get_auth_user()
-        if not user:
-            return jsonify({"error": "unauthorized"}), 401
-        if request.method == "PATCH":
-            data = request.get_json(silent=True) or {}
+        from sqlalchemy import func
+        from werkzeug.security import generate_password_hash
+        claims = _get_auth_claims()
+        if not claims:
+            return jsonify({"error": "unauthorized", "message": "Sign in required."}), 401
+
+        is_student = _is_student_token(claims)
+        user = None if is_student else _get_auth_user()
+        student = db.session.get(Student, str(claims.get("sub") or "")) if is_student else None
+        if not user and not student:
+            return jsonify({"error": "unauthorized", "message": "Account not found."}), 401
+
+        def _student_profile_dict(st: Student) -> dict:
+            return {
+                "id": st.id,
+                "identifier": st.username or st.reg_no,
+                "username": st.username or st.reg_no,
+                "reg_no": st.reg_no,
+                "full_name": st.name,
+                "tamil_name": st.tamil_name,
+                "email": st.email,
+                "mobile_number": st.mobile,
+                "dob": st.dob,
+                "profile_image": st.profile_image or "",
+                "address": st.address or "",
+                "bio": st.bio or "",
+                "roles": ["student"],
+                "active_role": "student",
+                "department": st.department,
+                "is_active": True,
+            }
+
+        if request.method == "GET":
+            return jsonify({"user": _student_profile_dict(student) if is_student else user.to_dict()})
+
+        # PATCH
+        if user and "superAdmin" in user.role_list():
+            return jsonify({"error": "super_admin_profile_locked", "message": "Self-profile editing is disabled for Super Admin."}), 403
+
+        data = request.get_json(silent=True) or {}
+
+        # Profile image size guard (~600 KB)
+        if "profile_image" in data:
+            img = str(data.get("profile_image") or "").strip()
+            if len(img) > 650_000:
+                return jsonify({"error": "image_too_large", "message": "Profile image is too large (max ~450 KB)."}), 400
+            if img and not (img.startswith("data:image/") or img.startswith("https://") or img.startswith("http://")):
+                return jsonify({"error": "invalid_image", "message": "Profile image must be an uploaded image or http(s) URL."}), 400
+
+        new_pw = str(data.get("new_password") or "").strip()
+        curr_pw = str(data.get("current_password") or "").strip()
+        if new_pw:
+            if len(new_pw) < 6:
+                return jsonify({"error": "weak_password", "message": "New password must be at least 6 characters."}), 400
+            if is_student:
+                pw_ok = bool(student.password_hash and check_password_hash(student.password_hash, curr_pw))
+                if not pw_ok:
+                    dob_pw = _dob_to_password(student.dob)
+                    pw_ok = bool(dob_pw and len(dob_pw) == 8 and _dob_to_password(curr_pw) == dob_pw)
+                if not pw_ok:
+                    return jsonify({"error": "invalid_current_password", "message": "Current password (or DOB DDMMYYYY) is incorrect."}), 400
+                student.password_hash = generate_password_hash(new_pw)
+            else:
+                pw_ok = check_password_hash(user.password_hash, curr_pw)
+                if not pw_ok and user.dob:
+                    dob_pw = _dob_to_password(user.dob)
+                    pw_ok = bool(dob_pw and len(dob_pw) == 8 and _dob_to_password(curr_pw) == dob_pw)
+                if not pw_ok:
+                    return jsonify({"error": "invalid_current_password", "message": "Current password (or DOB DDMMYYYY) is incorrect."}), 400
+                user.password_hash = generate_password_hash(new_pw)
+                user.must_change_password = False
+
+        if is_student:
+            if "username" in data or "identifier" in data:
+                new_un = str(data.get("username") if "username" in data else data.get("identifier") or "").strip().lower()
+                if new_un and new_un != (student.username or "").lower():
+                    if new_un == "super admin":
+                        return jsonify({"error": "reserved_username", "message": "That username is reserved."}), 400
+                    clash_u = User.query.filter(func.lower(User.identifier) == new_un).first()
+                    clash_s = Student.query.filter(func.lower(func.coalesce(Student.username, "")) == new_un, Student.id != student.id).first()
+                    if clash_u or clash_s:
+                        return jsonify({"error": "username_taken", "message": "That username is already in use."}), 409
+                    student.username = new_un
             if "full_name" in data and str(data["full_name"]).strip():
-                user.full_name = str(data["full_name"]).strip()
+                student.name = str(data["full_name"]).strip()
             if "tamil_name" in data:
-                user.tamil_name = str(data["tamil_name"]).strip()
-            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Profile updated: {user.identifier}", actor=user.identifier))
+                student.tamil_name = str(data["tamil_name"]).strip()
+            if "mobile_number" in data or "mobile" in data:
+                student.mobile = str(data.get("mobile_number") if "mobile_number" in data else data.get("mobile") or "").strip()
+            if "email" in data:
+                student.email = str(data["email"]).strip()
+            if "address" in data:
+                student.address = str(data["address"]).strip()
+            if "bio" in data:
+                student.bio = str(data["bio"]).strip()[:280]
+            if "profile_image" in data:
+                student.profile_image = str(data["profile_image"]).strip()
+            db.session.add(AuditEvent(message=f"{_format_ist_now()} · Student profile updated: {student.reg_no}", actor=student.reg_no))
             db.session.commit()
-        return jsonify({"user": user.to_dict()})
+            return jsonify({"status": "ok", "user": _student_profile_dict(student)})
+
+        # Non-Super-Admin User (Principal / DA / DC / Faculty)
+        new_token = None
+        if "username" in data or "identifier" in data:
+            new_un = str(data.get("username") if "username" in data else data.get("identifier") or "").strip().lower()
+            if new_un and new_un != user.identifier.lower():
+                if new_un == "super admin":
+                    return jsonify({"error": "reserved_username", "message": "That username is reserved."}), 400
+                clash_u = User.query.filter(func.lower(User.identifier) == new_un, User.id != user.id).first()
+                clash_s = Student.query.filter(func.lower(func.coalesce(Student.username, "")) == new_un).first()
+                if clash_u or clash_s:
+                    return jsonify({"error": "username_taken", "message": "That username is already in use."}), 409
+                user.identifier = new_un
+                new_token = _issue_token(user)
+        if "full_name" in data and str(data["full_name"]).strip():
+            user.full_name = str(data["full_name"]).strip()
+        if "tamil_name" in data:
+            user.tamil_name = str(data["tamil_name"]).strip()
+        if "mobile_number" in data or "mobile" in data:
+            user.mobile_number = str(data.get("mobile_number") if "mobile_number" in data else data.get("mobile") or "").strip()
+        if "address" in data:
+            user.address = str(data["address"]).strip()
+        if "bio" in data:
+            user.bio = str(data["bio"]).strip()[:280]
+        if "profile_image" in data:
+            user.profile_image = str(data["profile_image"]).strip()
+        db.session.add(AuditEvent(message=f"{_format_ist_now()} · Profile updated: {user.identifier}", actor=user.identifier))
+        db.session.commit()
+        resp = {"status": "ok", "user": user.to_dict()}
+        if new_token:
+            resp["access_token"] = new_token
+        return jsonify(resp)
 
     @api_bp.route("/bootstrap", methods=["GET"])
     def bootstrap():
